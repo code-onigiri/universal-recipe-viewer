@@ -56,7 +56,7 @@ public final class RecipeIndex {
     private static List<RecipeRecord> lookupWithBase(Map<EntryKey, List<RecipeRecord>> index, EntryKey key) {
         List<RecipeRecord> exact = lookup(index, key.identityKey());
         if (key.getCanonicalTagHash() == null) return exact;
-        List<RecipeRecord> base = lookup(index, new EntryKey(key.getType(), key.getId(), null, 1, 1));
+        List<RecipeRecord> base = lookup(index, key.baseIdentityKey());
         if (exact.isEmpty()) return base;
         if (base.isEmpty()) return exact;
         Set<RecipeRecord> merged = new LinkedHashSet<>(exact);

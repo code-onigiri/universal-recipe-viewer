@@ -49,6 +49,10 @@ public final class EntryKey {
         return amount == 1 && chance == 1 ? this : withAmount(1, 1);
     }
 
+    public EntryKey baseIdentityKey() {
+        return canonicalTagHash == null ? identityKey() : new EntryKey(type, id, null, 1, 1);
+    }
+
     public EntryKey withAmount(long amount) {
         return withAmount(amount, chance);
     }

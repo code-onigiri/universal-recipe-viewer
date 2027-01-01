@@ -37,9 +37,13 @@ public final class CraftingTreePlanner {
         }
         try {
             String override = state.getDefaultRecipe(target);
+            if (override == null && target.getCanonicalTagHash() != null) {
+                override = state.getDefaultRecipe(target.baseIdentityKey());
+            }
             List<RecipeRecord> candidates = new ArrayList<>();
             for (RecipeRecord recipe : index.getRecipesForOutput(target)) {
-                if (outputAmount(recipe, target) <= 0) continue;
+                if (outputAmount(recipe, target, false) == 0
+                        && (target.getCanonicalTagHash() == null || outputAmount(recipe, target, true) == 0)) continue;
                 if (override != null && override.equals(recipe.getRecipeId())) {
                     return craft(target, amount, recipe, path, totals);
                 }
@@ -76,8 +80,10 @@ public final class CraftingTreePlanner {
 
     private CraftingTreeNode craft(EntryKey target, long amount, RecipeRecord recipe,
                                    Set<EntryKey> path, Accumulator totals) {
-        long outputAmount = outputAmount(recipe, target);
-        long crafts = 1 + (amount - 1) / outputAmount;
+        long exactAmount = outputAmount(recipe, target, false);
+        boolean baseMatch = exactAmount == 0;
+        long outputPerCraft = baseMatch ? outputAmount(recipe, target, true) : exactAmount;
+        long crafts = 1 + (amount - 1) / outputPerCraft;
         totals.crafts = Math.addExact(totals.crafts, crafts);
 
         Map<EntryKey, Long> inputs = new LinkedHashMap<>();
@@ -96,25 +102,34 @@ public final class CraftingTreePlanner {
         });
 
         Map<EntryKey, Long> surplus = new LinkedHashMap<>();
+        long remaining = amount;
         for (EntryKey output : recipe.getOutputs()) {
             if (output.getAmount() > 0 && output.getChance() >= 1) {
-                add(surplus, output.identityKey(), Math.multiplyExact(output.getAmount(), crafts));
+                long produced = Math.multiplyExact(output.getAmount(), crafts);
+                if (remaining > 0 && matchesOutput(output, target, baseMatch)) {
+                    long consumed = Math.min(remaining, produced);
+                    produced -= consumed;
+                    remaining -= consumed;
+                }
+                if (produced > 0) add(surplus, output.identityKey(), produced);
             }
         }
-        if (surplus.get(target) == amount) surplus.remove(target);
-        else surplus.computeIfPresent(target, (key, produced) -> produced - amount);
         surplus.forEach((key, extra) -> add(totals.surplus, key, extra));
         return new CraftingTreeNode(target, amount, recipe, crafts, children, false, surplus);
     }
 
-    private static long outputAmount(RecipeRecord recipe, EntryKey target) {
+    private static long outputAmount(RecipeRecord recipe, EntryKey target, boolean baseMatch) {
         long total = 0;
         for (EntryKey output : recipe.getOutputs()) {
-            if (output.getAmount() > 0 && output.getChance() >= 1 && target.equals(output.identityKey())) {
+            if (output.getAmount() > 0 && output.getChance() >= 1 && matchesOutput(output, target, baseMatch)) {
                 total = Math.addExact(total, output.getAmount());
             }
         }
         return total;
+    }
+
+    private static boolean matchesOutput(EntryKey output, EntryKey target, boolean baseMatch) {
+        return baseMatch ? target.baseIdentityKey().equals(output.baseIdentityKey()) : target.equals(output.identityKey());
     }
 
     private static CraftingTreeNode leaf(EntryKey target, long amount, boolean cycle) {

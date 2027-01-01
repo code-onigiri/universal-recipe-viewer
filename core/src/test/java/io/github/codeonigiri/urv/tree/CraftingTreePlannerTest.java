@@ -107,6 +107,34 @@ class CraftingTreePlannerTest {
         assertThrows(IllegalArgumentException.class, () -> planner.plan(LOG, 0));
     }
 
+    @Test
+    void plansTaggedTargetsFromBaseOutputsAndInheritsBaseOverrides() {
+        EntryKey tagged = new EntryKey(EntryKey.Type.ITEM, PLANK.getId(), "tag", 1, 1);
+        RecipeRecord base = recipe("base", LOG, PLANK.withAmount(2));
+        RecipeRecord exact = recipe("exact", STICK, PLANK.withAmount(2), tagged);
+        ViewerState state = new ViewerState();
+
+        CraftingTreePlan baseOnly = planner(state, base).plan(tagged, 1);
+        assertEquals(Collections.singletonMap(LOG, 1L), baseOnly.getRawIngredients());
+        assertEquals(Collections.singletonMap(PLANK, 1L), baseOnly.getSurplusByproducts());
+
+        CraftingTreePlanner planner = planner(state, base, exact);
+        state.setDefaultRecipe(PLANK, "base");
+        CraftingTreePlan inherited = planner.plan(tagged, 3);
+        assertEquals("base", inherited.getRoot().getRecipe().getRecipeId());
+        assertEquals(2, inherited.getRoot().getCraftCount());
+        assertEquals(Collections.singletonMap(PLANK, 1L), inherited.getSurplusByproducts());
+
+        state.setDefaultRecipe(tagged, "exact");
+        CraftingTreePlan overridden = planner.plan(tagged, 3);
+        assertEquals("exact", overridden.getRoot().getRecipe().getRecipeId());
+        assertEquals(3, overridden.getRoot().getCraftCount());
+        assertEquals(Collections.singletonMap(PLANK, 6L), overridden.getSurplusByproducts());
+
+        assertEquals(Collections.singletonMap(tagged, 1L),
+                planner(new ViewerState()).plan(tagged, 1).getRawIngredients());
+    }
+
     private static CraftingTreePlanner planner(ViewerState state, RecipeRecord... records) {
         return new CraftingTreePlanner(new RecipeIndex(Arrays.asList(records)), state);
     }

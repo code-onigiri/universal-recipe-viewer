@@ -88,7 +88,10 @@ public final class CraftingTreePlanner {
             }
         }
         List<CraftingTreeNode> children = new ArrayList<>();
-        inputs.forEach((key, needed) -> children.add(expand(key, needed, path, totals)));
+        inputs.forEach((key, needed) -> {
+            long remaining = totals.useSurplus(key, needed);
+            if (remaining > 0) children.add(expand(key, remaining, path, totals));
+        });
 
         Map<EntryKey, Long> surplus = new LinkedHashMap<>();
         for (EntryKey output : recipe.getOutputs()) {
@@ -125,6 +128,13 @@ public final class CraftingTreePlanner {
         private final Map<EntryKey, Long> surplus = new LinkedHashMap<>();
         private long crafts;
         private boolean cycle;
+
+        private long useSurplus(EntryKey key, long needed) {
+            long available = surplus.getOrDefault(key, 0L);
+            if (available <= needed) surplus.remove(key);
+            else surplus.put(key, available - needed);
+            return needed - Math.min(needed, available);
+        }
 
         private void include(Accumulator other) {
             raw.clear();

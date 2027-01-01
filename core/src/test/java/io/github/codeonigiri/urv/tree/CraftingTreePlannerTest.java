@@ -78,6 +78,28 @@ class CraftingTreePlannerTest {
     }
 
     @Test
+    void consumesPlankSurplusInTheStickBranch() {
+        EntryKey shovel = EntryKey.item("wooden_shovel", 1);
+        RecipeRecord shovelRecipe = new RecipeRecord("shovel", "crafting", Arrays.asList(
+                new SimpleIngredientNode(Collections.singletonList(PLANK)),
+                new SimpleIngredientNode(Collections.singletonList(STICK.withAmount(2)))),
+                Collections.singletonList(shovel), Collections.emptyList(), RecipeRecord.Source.NATIVE, null, null);
+        CraftingTreePlanner planner = planner(new ViewerState(), shovelRecipe,
+                recipe("planks", LOG, PLANK.withAmount(4)), recipe("sticks", PLANK.withAmount(2), STICK.withAmount(4)));
+
+        CraftingTreePlan plan = planner.plan(shovel, 1);
+        assertEquals(Collections.singletonMap(LOG, 1L), plan.getRawIngredients());
+        assertEquals(3, plan.getTotalCrafts());
+        assertEquals(1L, plan.getSurplusByproducts().get(PLANK));
+        assertEquals(2L, plan.getSurplusByproducts().get(STICK));
+        assertTrue(plan.getRoot().getChildren().get(1).getChildren().isEmpty());
+
+        CraftingTreePlan largerPlan = planner.plan(shovel, 3);
+        assertEquals(Collections.singletonMap(LOG, 2L), largerPlan.getRawIngredients());
+        assertEquals(1L, largerPlan.getSurplusByproducts().get(PLANK));
+    }
+
+    @Test
     void handlesRawTargetsAndRejectsNonpositiveBatches() {
         CraftingTreePlanner planner = planner(new ViewerState());
         assertEquals(Collections.singletonMap(LOG, 3L), planner.plan(LOG, 3).getRawIngredients());

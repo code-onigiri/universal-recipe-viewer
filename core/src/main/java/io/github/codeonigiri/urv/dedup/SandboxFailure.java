@@ -5,7 +5,7 @@ public final class SandboxFailure {
     private final String context;
     private final Throwable exception;
 
-    SandboxFailure(String sourceName, String context, Throwable exception) {
+    public SandboxFailure(String sourceName, String context, Throwable exception) {
         this.sourceName = sourceName;
         this.context = context;
         this.exception = exception;

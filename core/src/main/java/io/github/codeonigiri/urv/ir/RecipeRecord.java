@@ -18,10 +18,19 @@ public final class RecipeRecord {
     private final Source source;
     private final WidgetTree layout;
     private final String transferKey;
+    private final int durationTicks;
+    private final long energyCost;
+    private final String energyUnit;
 
     public RecipeRecord(String recipeId, String categoryId, List<IngredientNode> inputs,
                         List<EntryKey> outputs, List<EntryKey> catalysts, Source source,
                         WidgetTree layout, String transferKey) {
+        this(recipeId, categoryId, inputs, outputs, catalysts, source, layout, transferKey, 0, 0, null);
+    }
+
+    public RecipeRecord(String recipeId, String categoryId, List<IngredientNode> inputs,
+                        List<EntryKey> outputs, List<EntryKey> catalysts, Source source,
+                        WidgetTree layout, String transferKey, int durationTicks, long energyCost, String energyUnit) {
         this.recipeId = recipeId;
         this.categoryId = Objects.requireNonNull(categoryId, "categoryId");
         this.inputs = immutableCopy(inputs);
@@ -30,6 +39,9 @@ public final class RecipeRecord {
         this.source = Objects.requireNonNull(source, "source");
         this.layout = layout;
         this.transferKey = transferKey;
+        this.durationTicks = durationTicks;
+        this.energyCost = energyCost;
+        this.energyUnit = energyUnit;
     }
 
     private static <T> List<T> immutableCopy(List<T> entries) {
@@ -66,5 +78,17 @@ public final class RecipeRecord {
 
     public String getTransferKey() {
         return transferKey;
+    }
+
+    public int getDurationTicks() {
+        return durationTicks;
+    }
+
+    public long getEnergyCost() {
+        return energyCost;
+    }
+
+    public String getEnergyUnit() {
+        return energyUnit;
     }
 }

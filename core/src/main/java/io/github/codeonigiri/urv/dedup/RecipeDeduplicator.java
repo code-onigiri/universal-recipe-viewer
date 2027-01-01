@@ -10,7 +10,6 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -87,7 +86,8 @@ public final class RecipeDeduplicator {
 
     private static RecipeRecord merge(List<RecipeRecord> group) {
         RecipeRecord winner = group.get(0);
-        if (group.size() == 1) return winner;
+        String category = CategoryNormalizer.normalize(winner.getCategoryId());
+        if (group.size() == 1 && category.equals(winner.getCategoryId())) return winner;
 
         RecipeRecord transfer = winner;
         List<EntryKey> outputs = new ArrayList<>(winner.getOutputs());
@@ -103,9 +103,11 @@ public final class RecipeDeduplicator {
                 if (existing.add(output.identityKey())) outputs.add(output);
             }
         }
-        if (outputs.size() == winner.getOutputs().size() && transfer == winner) return winner;
-        return new RecipeRecord(winner.getRecipeId(), winner.getCategoryId(), winner.getInputs(), outputs,
-                winner.getCatalysts(), winner.getSource(), transfer.getLayout(), transfer.getTransferKey());
+        if (outputs.size() == winner.getOutputs().size() && transfer == winner
+                && category.equals(winner.getCategoryId())) return winner;
+        return new RecipeRecord(winner.getRecipeId(), category, winner.getInputs(), outputs,
+                winner.getCatalysts(), winner.getSource(), transfer.getLayout(), transfer.getTransferKey(),
+                winner.getDurationTicks(), winner.getEnergyCost(), winner.getEnergyUnit());
     }
 
     private static List<EntryKey> canonicalEntries(List<EntryKey> entries) {
@@ -130,8 +132,7 @@ public final class RecipeDeduplicator {
         private final List<EntryKey> outputs;
 
         private StructuralKey(RecipeRecord record) {
-            String hint = record.getCategoryId().trim().toLowerCase(Locale.ROOT);
-            category = hint.startsWith("minecraft:") ? hint.substring("minecraft:".length()) : hint;
+            category = CategoryNormalizer.normalize(record.getCategoryId());
             for (IngredientNode input : record.getInputs()) inputs.add(canonicalEntries(input.getAlternatives()));
             inputs.sort(RecipeDeduplicator::compareAlternatives);
             outputs = canonicalEntries(record.getOutputs());

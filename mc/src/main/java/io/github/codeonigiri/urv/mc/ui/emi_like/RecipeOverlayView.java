@@ -1,6 +1,7 @@
 package io.github.codeonigiri.urv.mc.ui.emi_like;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.codeonigiri.urv.dedup.CategoryNormalizer;
 import io.github.codeonigiri.urv.index.RecipeIndex;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.ArrowWidget;
@@ -84,12 +85,23 @@ final class RecipeOverlayView {
         RecipeRecord selected = tree || category == null ? null : categories.get(category).get(recipe);
         DelegateCanvas.Layout layout = selected != null && selected.getLayout() instanceof DelegateCanvas.Layout delegate
                 ? delegate : null;
+        DeclarativeWidgetTree nativeLayout = selected != null && selected.getLayout() instanceof DeclarativeWidgetTree widgets
+                ? widgets : null;
+        int layoutWidth = layout != null ? layout.width() : nativeLayout != null ? nativeLayout.getWidth() : 0;
+        int layoutHeight = layout != null ? layout.height() : nativeLayout != null ? nativeLayout.getHeight() : 0;
         ui.fill(new Rect(0, 0, width, height), 0x950E0917);
-        int panelWidth = Math.min(width - 12, Math.max(264, layout == null ? 0 : layout.width() + 22));
-        int columns = Math.max(1, (panelWidth - 14) / 62);
+        int panelWidth = Math.min(width - 12, Math.max(264, layoutWidth + 22));
+        Map<String, String> titles = new LinkedHashMap<>();
+        int minTabWidth = 62;
+        for (String id : categories.keySet()) {
+            String title = categoryTitle(id);
+            titles.put(id, title);
+            minTabWidth = Math.max(minTabWidth, ui.minecraft.font.width(title) + 6);
+        }
+        int columns = Math.max(1, (panelWidth - 14) / minTabWidth);
         int tabsHeight = (categories.size() / columns + 1) * 18;
         int panelHeight = Math.min(height - 12,
-                Math.max(204, layout == null ? 0 : layout.height() + tabsHeight + 84));
+                Math.max(204, layoutHeight + tabsHeight + 84));
         Rect box = new Rect((width - panelWidth) / 2, (height - panelHeight) / 2, panelWidth, panelHeight);
         ui.panel(box);
         ui.fill(new Rect(box.x() + 1, box.y() + 1, box.width() - 2, 2), ACCENT);
@@ -105,11 +117,10 @@ final class RecipeOverlayView {
         int contentWidth = box.width() - 14;
         int tabWidth = contentWidth / columns;
         int tab = 0;
-        for (String id : categories.keySet()) {
+        for (var entry : titles.entrySet()) {
+            String id = entry.getKey();
             Rect tabBox = new Rect(x + tab % columns * tabWidth, y + tab / columns * 18, tabWidth - 2, 16);
-            String title = categories.get(id).get(0).getLayout() instanceof DelegateCanvas.Layout delegate
-                    ? delegate.title() : CATEGORIES.getOrDefault(id, id);
-            ui.button(tabBox, title, !tree && id.equals(category), () -> {
+            ui.button(tabBox, entry.getValue(), !tree && id.equals(category), () -> {
                 category = id;
                 recipe = 0;
                 tree = false;
@@ -128,6 +139,15 @@ final class RecipeOverlayView {
         else renderRecipe(ui, screen, x, bodyY, contentWidth, bottom);
     }
 
+    private String categoryTitle(String id) {
+        var definition = runtime.getCategory(id);
+        if (definition != null) return definition.getTitle();
+        String title = CATEGORIES.get(id);
+        if (title != null) return title;
+        return categories.get(id).get(0).getLayout() instanceof DelegateCanvas.Layout delegate
+                ? delegate.title() : id;
+    }
+
     private void syncRecipes() {
         RecipeIndex current = runtime.getRecipeIndex();
         if (index == current) return;
@@ -141,7 +161,8 @@ final class RecipeOverlayView {
             related.addAll(index.getRecipesForOutput(target()));
         }
         for (RecipeRecord record : related) {
-            categories.computeIfAbsent(record.getCategoryId(), ignored -> new ArrayList<>()).add(record);
+            String categoryId = CategoryNormalizer.normalize(record.getCategoryId());
+            categories.computeIfAbsent(categoryId, ignored -> new ArrayList<>()).add(record);
         }
         category = categories.isEmpty() ? null : categories.keySet().iterator().next();
         recipe = 0;
@@ -215,7 +236,7 @@ final class RecipeOverlayView {
             } else if (widget instanceof ArrowWidget arrow) {
                 drawArrow(ui, wx, wy, arrow.getDurationTicks(), ticks);
             } else if (widget instanceof LabelWidget label) {
-                ui.text(label.getText(), wx, wy, width, TEXT);
+                ui.text(label.getText(), wx, wy, Math.min(left + layout.getWidth(), x + width) - wx, TEXT);
             }
         }
     }

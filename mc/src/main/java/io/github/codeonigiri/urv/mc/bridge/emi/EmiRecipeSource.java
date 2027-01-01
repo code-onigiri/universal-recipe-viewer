@@ -9,6 +9,7 @@ import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.IngredientNode;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
 import io.github.codeonigiri.urv.ir.SimpleIngredientNode;
+import io.github.codeonigiri.urv.mc.exporter.ExportedEmiRecipe;
 import io.github.codeonigiri.urv.spi.RecipeSourceSpi;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +39,7 @@ final class EmiRecipeSource implements RecipeSourceSpi {
         List<RecipeRecord> records = new ArrayList<>();
         Map<EmiRecipeCategory, List<EntryKey>> workstations = new LinkedHashMap<>();
         for (EmiRecipe recipe : current.getRecipes()) {
+            if (recipe instanceof ExportedEmiRecipe) continue;
             var sandbox = new SandboxedRecipeSource("EMI", recipe.getClass().getName(),
                     () -> List.of(toRecord(recipe, current, workstations)));
             records.addAll(sandbox.getRecipes());

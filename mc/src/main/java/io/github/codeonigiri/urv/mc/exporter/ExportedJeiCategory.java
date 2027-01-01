@@ -1,0 +1,88 @@
+package io.github.codeonigiri.urv.mc.exporter;
+
+import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.ArrowWidget;
+import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.LabelWidget;
+import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.SlotWidget;
+import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
+import mezz.jei.api.gui.drawable.IDrawable;
+import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
+import mezz.jei.api.helpers.IGuiHelper;
+import mezz.jei.api.recipe.IFocusGroup;
+import mezz.jei.api.recipe.RecipeIngredientRole;
+import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.category.IRecipeCategory;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+
+import java.util.HashMap;
+import java.util.Map;
+
+public final class ExportedJeiCategory implements IRecipeCategory<ExportedJeiRecipe> {
+    private final ExportedRecipes.Category category;
+    private final RecipeType<ExportedJeiRecipe> type;
+    private final IGuiHelper gui;
+    private final IDrawable background;
+    private final IDrawable icon;
+    private final Map<Integer, IDrawable> arrows = new HashMap<>();
+
+    ExportedJeiCategory(ExportedRecipes.Category category, IGuiHelper gui) {
+        this.category = category;
+        this.type = new RecipeType<>(category.id(), ExportedJeiRecipe.class);
+        this.gui = gui;
+        this.background = gui.createBlankDrawable(category.width(), category.height());
+        var stack = ExportedRecipes.item(category.definition().getIcon());
+        this.icon = stack.isEmpty() ? null : gui.createDrawableIngredient(VanillaTypes.ITEM_STACK, stack);
+    }
+
+    @Override public RecipeType<ExportedJeiRecipe> getRecipeType() { return type; }
+    @Override public Component getTitle() { return Component.literal(category.definition().getTitle()); }
+    @Override public IDrawable getBackground() { return background; }
+    @Override public IDrawable getIcon() { return icon; }
+
+    @Override
+    public ResourceLocation getRegistryName(ExportedJeiRecipe recipe) {
+        return ExportedRecipes.recipeId(recipe.recipe());
+    }
+
+    @Override
+    public void setRecipe(IRecipeLayoutBuilder builder, ExportedJeiRecipe recipe, IFocusGroup focuses) {
+        for (var widget : recipe.layout().getWidgets()) {
+            if (!(widget instanceof SlotWidget slot)) continue;
+            var role = switch (slot.getRole()) {
+                case INPUT -> RecipeIngredientRole.INPUT;
+                case OUTPUT -> RecipeIngredientRole.OUTPUT;
+                case CATALYST -> RecipeIngredientRole.CATALYST;
+            };
+            var target = builder.addSlot(role, slot.getX() + 1, slot.getY() + 1)
+                    .setBackground(gui.getSlotDrawable(), -1, -1);
+            for (var entry : slot.getAlternatives()) {
+                var stack = ExportedRecipes.item(entry);
+                if (!stack.isEmpty()) {
+                    target.addItemStack(stack);
+                } else {
+                    var fluid = ExportedRecipes.fluid(entry);
+                    if (fluid != null) target.addFluidStack(fluid, entry.getAmount());
+                }
+            }
+        }
+    }
+
+    @Override
+    public void draw(ExportedJeiRecipe recipe, IRecipeSlotsView slots, GuiGraphics graphics, double mouseX, double mouseY) {
+        for (var widget : recipe.layout().getWidgets()) {
+            if (widget instanceof LabelWidget label) {
+                graphics.drawString(Minecraft.getInstance().font, label.getText(), label.getX(), label.getY(),
+                        0xFF404040, false);
+            } else if (widget instanceof ArrowWidget arrow) {
+                gui.getRecipeArrow().draw(graphics, arrow.getX(), arrow.getY());
+                if (arrow.getDurationTicks() > 0) {
+                    arrows.computeIfAbsent(arrow.getDurationTicks(), gui::createAnimatedRecipeArrow)
+                            .draw(graphics, arrow.getX(), arrow.getY());
+                }
+            }
+        }
+    }
+}

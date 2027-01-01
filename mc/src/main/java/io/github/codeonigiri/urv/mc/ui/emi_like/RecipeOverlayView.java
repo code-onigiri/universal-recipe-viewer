@@ -318,10 +318,14 @@ final class RecipeOverlayView {
     }
 
     private void renderTree(OverlayGraphics ui, int x, int y, int width, int bottom) {
+        boolean pinned = target().equals(state.getPinnedTarget());
+        if (pinned && batch != state.getBatchSize()) {
+            batch = state.getBatchSize();
+            rebuildTree();
+        }
         ui.button(new Rect(x, y, 17, 16), "−", false, () -> changeBatch(-1));
         ui.center("Batch: " + batch, new Rect(x + 19, y, 70, 16), TEXT);
         ui.button(new Rect(x + 91, y, 17, 16), "+", false, () -> changeBatch(1));
-        boolean pinned = target().equals(state.getPinnedTarget());
         ui.button(new Rect(x + width - 52, y, 52, 16), pinned ? "Unpin" : "Pin", pinned, () -> {
             if (pinned) state.unpinTree();
             else state.pinTree(target(), batch);

@@ -8,6 +8,7 @@ import io.github.codeonigiri.urv.spi.RecipeSourceSpi;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.recipe.category.IRecipeCategory;
+import mezz.jei.api.recipe.vanilla.IJeiIngredientInfoRecipe;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
@@ -81,7 +82,13 @@ final class JeiRecipeSource implements RecipeSourceSpi {
                 default -> { }
             }
         }
-        ResourceLocation id = layout.getRecipeCategory().getRegistryName(layout.getRecipe());
+        R recipe = layout.getRecipe();
+        if (recipe instanceof IJeiIngredientInfoRecipe info) {
+            List<EntryKey> entries = info.getIngredients().stream().map(ingredients::key).distinct().toList();
+            outputs.addAll(entries);
+            if (!entries.isEmpty()) inputs.add(new SimpleIngredientNode(entries));
+        }
+        ResourceLocation id = layout.getRecipeCategory().getRegistryName(recipe);
         return new RecipeRecord(id == null ? null : id.toString(), categoryId, inputs, List.copyOf(outputs),
                 List.copyOf(catalysts), RecipeRecord.Source.JEI,
                 new JeiDelegateLayout<>(runtime, layout, ingredients, title), categoryId);

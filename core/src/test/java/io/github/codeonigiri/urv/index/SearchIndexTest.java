@@ -45,6 +45,23 @@ class SearchIndexTest {
     }
 
     @Test
+    void preservesSearchableTagsAndFallbackTooltipWhenMergingViewerMetadata() {
+        IndexEntry vanilla = entry("oak_log", "Oak Log", "minecraft", "Minecraft", "minecraft:logs", "Bark");
+        IndexEntry emi = new IndexEntry(vanilla.getKey(), "EMI Oak Log", "minecraft", "Minecraft",
+                Collections.emptyList(), Collections.emptyList());
+        IndexEntry merged = vanilla.withPreferredMetadata(emi);
+        SearchIndex index = new SearchIndex();
+        index.rebuildAsync(Collections.singletonList(merged)).join();
+        assertEquals(Collections.singletonList(merged), index.search("EMI #minecraft:logs $bark"));
+
+        IndexEntry tagged = new IndexEntry(vanilla.getKey(), "Tagged Oak Log", "minecraft", "Minecraft",
+                Arrays.asList("minecraft:logs", "c:wood"), Collections.singletonList("Bridge tooltip"));
+        IndexEntry union = merged.withPreferredMetadata(tagged);
+        assertEquals(Arrays.asList("minecraft:logs", "c:wood"), union.getTags());
+        assertEquals(Collections.singletonList("Bridge tooltip"), union.getTooltipLines());
+    }
+
+    @Test
     void parsesFieldsAndIgnoresIncompleteTokensAndClauses() {
         SearchQueryParser parser = new SearchQueryParser();
         List<List<SearchQuery.Term>> clauses = parser.parse(" | Iron -@FOrge | #Bars $metal - @ |").getClauses();

@@ -7,11 +7,15 @@
   "environment": "*",
   "entrypoints": {
     "main": ["io.github.codeonigiri.urv.mc.platform.UniversalRecipeViewerMod"],
-    "jei_mod_plugin": ["io.github.codeonigiri.urv.mc.bridge.jei.UrvJeiPlugin"]
+    "jei_mod_plugin": ["io.github.codeonigiri.urv.mc.bridge.jei.UrvJeiPlugin"],
+    "emi": ["io.github.codeonigiri.urv.mc.bridge.emi.UrvEmiPlugin"],
+    "rei_client": ["io.github.codeonigiri.urv.mc.bridge.rei.UrvReiPlugin"]
   },
   "mixins": [
     { "config": "universal_recipe_viewer.mixins.json", "environment": "client" },
-    { "config": "universal_recipe_viewer.jei.mixins.json", "environment": "client" }
+    { "config": "universal_recipe_viewer.jei.mixins.json", "environment": "client" },
+    { "config": "universal_recipe_viewer.emi.mixins.json", "environment": "client" },
+    { "config": "universal_recipe_viewer.rei.mixins.json", "environment": "client" }
   ],
   "depends": {
     "fabricloader": ">=${loaderVersion}",

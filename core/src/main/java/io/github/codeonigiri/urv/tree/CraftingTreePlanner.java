@@ -1,5 +1,6 @@
 package io.github.codeonigiri.urv.tree;
 
+import io.github.codeonigiri.urv.dedup.SourcePriority;
 import io.github.codeonigiri.urv.index.RecipeIndex;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.IngredientNode;
@@ -12,15 +13,22 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 public final class CraftingTreePlanner {
     private final RecipeIndex index;
     private final ViewerState state;
+    private final SourcePriority priority;
 
     public CraftingTreePlanner(RecipeIndex index, ViewerState state) {
+        this(index, state, SourcePriority.DEFAULT);
+    }
+
+    public CraftingTreePlanner(RecipeIndex index, ViewerState state, SourcePriority priority) {
         this.index = index;
         this.state = state;
+        this.priority = Objects.requireNonNull(priority, "priority");
     }
 
     public CraftingTreePlan plan(EntryKey target, long amount) {
@@ -40,19 +48,28 @@ public final class CraftingTreePlanner {
             if (override == null && target.getCanonicalTagHash() != null) {
                 override = state.getDefaultRecipe(target.baseIdentityKey());
             }
-            List<RecipeRecord> candidates = new ArrayList<>();
+            List<RecipeRecord> exactCandidates = new ArrayList<>();
+            List<RecipeRecord> baseCandidates = new ArrayList<>();
             for (RecipeRecord recipe : index.getRecipesForOutput(target)) {
                 if (recipe.getInputs().isEmpty()) continue;
-                if (outputAmount(recipe, target, false) == 0
-                        && (target.getCanonicalTagHash() == null || outputAmount(recipe, target, true) == 0)) continue;
-                if (override != null && override.equals(recipe.getRecipeId())) {
-                    return craft(target, amount, recipe, path, totals);
+                if (outputAmount(recipe, target, false) > 0) {
+                    exactCandidates.add(recipe);
+                } else if (target.getCanonicalTagHash() != null && outputAmount(recipe, target, true) > 0) {
+                    baseCandidates.add(recipe);
                 }
-                candidates.add(recipe);
             }
+            exactCandidates.sort(priority::compare);
+            baseCandidates.sort(priority::compare);
+            List<RecipeRecord> candidates = exactCandidates;
+            candidates.addAll(baseCandidates);
             if (candidates.isEmpty()) {
                 add(totals.raw, target, amount);
                 return leaf(target, amount, false);
+            }
+            if (override != null) {
+                for (RecipeRecord recipe : candidates) {
+                    if (override.equals(recipe.getRecipeId())) return craft(target, amount, recipe, path, totals);
+                }
             }
             if (candidates.size() == 1) return craft(target, amount, candidates.get(0), path, totals);
 

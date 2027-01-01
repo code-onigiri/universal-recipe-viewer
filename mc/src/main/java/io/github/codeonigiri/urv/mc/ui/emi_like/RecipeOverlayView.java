@@ -156,47 +156,33 @@ final class RecipeOverlayView {
         }
         List<RecipeRecord> records = categories.get(category);
         RecipeRecord record = records.get(recipe);
-        if (record.getLayout() instanceof DelegateCanvas.Layout layout) {
+        var delegate = record.getLayout() instanceof DelegateCanvas.Layout layout ? layout : null;
+        var declarative = record.getLayout() instanceof DeclarativeWidgetTree treeLayout ? treeLayout
+                : delegate == null ? null : delegate.declarative();
+        if (declarative != null) {
+            canvas = null;
+            renderDeclarative(ui, x, y, width, bottom, declarative);
+        } else if (delegate != null) {
             var bounds = new Rect(x, y, width, Math.max(0, bottom - y - 34));
-            if (canvas == null || layout != lastLayout || !bounds.equals(lastCanvasBounds)) {
-                canvas = new DelegateCanvas(layout, new Rect2i(bounds.x(), bounds.y(), bounds.width(), bounds.height()));
-                lastLayout = layout;
+            if (canvas == null || delegate != lastLayout || !bounds.equals(lastCanvasBounds)) {
+                canvas = new DelegateCanvas(delegate, new Rect2i(bounds.x(), bounds.y(), bounds.width(), bounds.height()));
+                lastLayout = delegate;
                 lastCanvasBounds = bounds;
             }
             canvas.render(ui.graphics, ui.mouseX, ui.mouseY);
+        }
+        if (delegate != null) {
             boolean max = Screen.hasShiftDown();
-            var transfer = layout.transfer(screen, max);
+            var transfer = delegate.transfer(screen, max);
             if (transfer != null) {
                 Rect transferBox = new Rect(x, bottom - 32, 15, 15);
                 ui.button(transferBox, "+", false, transfer.allowed(), () -> {
-                    var current = layout.transfer(screen, Screen.hasShiftDown());
+                    var current = delegate.transfer(screen, Screen.hasShiftDown());
                     if (current != null && current.allowed() && current.apply().getAsBoolean()) {
                         close.run();
                     }
                 });
                 if (transferBox.contains(ui.mouseX, ui.mouseY)) ui.tooltip(transfer.tooltip());
-            }
-        } else if (record.getLayout() instanceof DeclarativeWidgetTree layout) {
-            int left = x + (width - layout.getWidth()) / 2;
-            int top = y + Math.max(0, (bottom - y - 34 - layout.getHeight()) / 2);
-            long ticks = System.currentTimeMillis() / 50;
-            for (Widget widget : layout.getWidgets()) {
-                int wx = left + widget.getX();
-                int wy = top + widget.getY();
-                if (widget instanceof SlotWidget slot) {
-                    List<EntryKey> alternatives = slot.getAlternatives();
-                    EntryKey key = alternatives.isEmpty() ? null : alternatives.get((int) (ticks / 30 % alternatives.size()));
-                    int color = switch (slot.getRole()) {
-                        case INPUT -> PANEL_EDGE;
-                        case OUTPUT -> ACCENT;
-                        case CATALYST -> 0xFF637989;
-                    };
-                    ui.slot(wx, wy, key, color);
-                } else if (widget instanceof ArrowWidget arrow) {
-                    drawArrow(ui, wx, wy, arrow.getDurationTicks(), ticks);
-                } else if (widget instanceof LabelWidget label) {
-                    ui.text(label.getText(), wx, wy, width, TEXT);
-                }
             }
         }
         String id = record.getRecipeId();
@@ -208,6 +194,30 @@ final class RecipeOverlayView {
         ui.button(new Rect(x, bottom - 14, 20, 14), "<", false, () -> moveRecipe(-1));
         ui.center((recipe + 1) + " / " + records.size(), new Rect(x + 22, bottom - 14, width - 44, 14), MUTED);
         ui.button(new Rect(x + width - 20, bottom - 14, 20, 14), ">", false, () -> moveRecipe(1));
+    }
+
+    private void renderDeclarative(OverlayGraphics ui, int x, int y, int width, int bottom, DeclarativeWidgetTree layout) {
+        int left = x + (width - layout.getWidth()) / 2;
+        int top = y + Math.max(0, (bottom - y - 34 - layout.getHeight()) / 2);
+        long ticks = System.currentTimeMillis() / 50;
+        for (Widget widget : layout.getWidgets()) {
+            int wx = left + widget.getX();
+            int wy = top + widget.getY();
+            if (widget instanceof SlotWidget slot) {
+                List<EntryKey> alternatives = slot.getAlternatives();
+                EntryKey key = alternatives.isEmpty() ? null : alternatives.get((int) (ticks / 30 % alternatives.size()));
+                int color = switch (slot.getRole()) {
+                    case INPUT -> PANEL_EDGE;
+                    case OUTPUT -> ACCENT;
+                    case CATALYST -> 0xFF637989;
+                };
+                ui.slot(wx, wy, key, color);
+            } else if (widget instanceof ArrowWidget arrow) {
+                drawArrow(ui, wx, wy, arrow.getDurationTicks(), ticks);
+            } else if (widget instanceof LabelWidget label) {
+                ui.text(label.getText(), wx, wy, width, TEXT);
+            }
+        }
     }
 
     EntryKey hovered(double x, double y) {

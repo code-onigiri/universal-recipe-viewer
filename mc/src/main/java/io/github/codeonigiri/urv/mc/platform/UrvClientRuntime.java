@@ -1,41 +1,50 @@
 package io.github.codeonigiri.urv.mc.platform;
 
+import io.github.codeonigiri.urv.dedup.RecipeDeduplicator;
+import io.github.codeonigiri.urv.dedup.SandboxedRecipeSource;
+import io.github.codeonigiri.urv.dedup.SourcePriority;
 import io.github.codeonigiri.urv.index.IndexEntry;
 import io.github.codeonigiri.urv.index.RecipeIndex;
 import io.github.codeonigiri.urv.index.SearchIndex;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
-import io.github.codeonigiri.urv.mc.bridge.jei.JeiBridgeState;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerBridge;
+import io.github.codeonigiri.urv.mc.ui.common.ViewerBridgeRegistry;
 import io.github.codeonigiri.urv.mc.ui.emi_like.EmiLikeOverlay;
+import io.github.codeonigiri.urv.spi.RecipeSourceSpi;
 import io.github.codeonigiri.urv.state.ViewerState;
 import io.github.codeonigiri.urv.tree.CraftingTreePlanner;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.locale.Language;
 import net.minecraft.world.item.crafting.Recipe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 public final class UrvClientRuntime {
+    private static final Logger LOGGER = LoggerFactory.getLogger(UrvClientRuntime.class);
+    private static final SourcePriority PRIORITY = SourcePriority.DEFAULT;
     private static final UrvClientRuntime INSTANCE = new UrvClientRuntime();
 
     private final SearchIndex searchIndex = new SearchIndex();
+    private final RecipeDeduplicator deduplicator = new RecipeDeduplicator(PRIORITY);
     private final ViewerState state = new ViewerState();
     private final EmiLikeOverlay overlay = new EmiLikeOverlay(this);
     private RecipeIndex recipes = new RecipeIndex(List.of());
-    private CraftingTreePlanner planner = new CraftingTreePlanner(recipes, state);
+    private CraftingTreePlanner planner = new CraftingTreePlanner(recipes, state, PRIORITY);
     private CompletableFuture<Void> itemRebuild = CompletableFuture.completedFuture(null);
     private ClientLevel world;
     private Language language;
     private boolean advancedItemTooltips;
     private Map<String, Recipe<?>> recipeSnapshot = Map.of();
-    private ViewerBridge bridge;
+    private Map<RecipeRecord.Source, ViewerBridge> bridges = Map.of();
+    private Map<RecipeRecord.Source, Object> bridgeVersions = Map.of();
     private long nextRefresh;
 
     private UrvClientRuntime() {
@@ -58,66 +67,57 @@ public final class UrvClientRuntime {
         Language currentLanguage = Language.getInstance();
         boolean currentAdvancedTooltips = minecraft.options.advancedItemTooltips;
         boolean itemMetadataChanged = language != currentLanguage || advancedItemTooltips != currentAdvancedTooltips;
-        ViewerBridge currentBridge = JeiBridgeState.getBridge();
-        boolean bridgeChanged = bridge != currentBridge;
+        var currentBridges = ViewerBridgeRegistry.active();
+        boolean bridgeChanged = bridges != currentBridges;
         if (!newWorld && !itemMetadataChanged && !bridgeChanged && time - nextRefresh < 0) return;
         nextRefresh = time + 1_000_000_000L;
+        var versions = new LinkedHashMap<RecipeRecord.Source, Object>();
+        currentBridges.forEach((source, bridge) -> versions.put(source, bridge.contentVersion()));
+        bridgeChanged |= !versions.equals(bridgeVersions);
         VanillaRecipeCollector collector = new VanillaRecipeCollector(minecraft);
         Map<String, Recipe<?>> latest = collector.snapshot(level);
         boolean recipesChanged = newWorld || !latest.equals(recipeSnapshot);
-        if (recipesChanged || bridgeChanged || itemMetadataChanged && currentBridge != null) {
-            List<RecipeRecord> records = new ArrayList<>();
-            var vanillaRecords = collector.collectRecipes(level, latest);
-            if (currentBridge != null) {
-                Map<String, RecipeRecord> vanillaById = new LinkedHashMap<>();
-                for (RecipeRecord record : vanillaRecords) vanillaById.put(record.getRecipeId(), record);
-                var bridgedIds = new HashSet<String>();
-                for (RecipeRecord record : currentBridge.getRecipes()) {
-                    String id = record.getRecipeId();
-                    RecipeRecord vanilla = id == null ? null : vanillaById.get(id);
-                    if (vanilla != null) record = mergeRecipeOutputs(record, vanilla);
-                    records.add(record);
-                    if (id != null && !record.getOutputs().isEmpty()) bridgedIds.add(id);
-                }
-                vanillaRecords.removeIf(record -> bridgedIds.contains(record.getRecipeId()));
-            }
-            records.addAll(vanillaRecords);
-            recipes = new RecipeIndex(records);
-            planner = new CraftingTreePlanner(recipes, state);
+        if (recipesChanged || bridgeChanged || itemMetadataChanged && !currentBridges.isEmpty()) {
+            List<RecipeRecord> records = new ArrayList<>(
+                    collectRecipes("Vanilla", () -> collector.collectRecipes(level, latest)));
+            currentBridges.forEach((source, bridge) -> records.addAll(collectRecipes(source.name(), bridge)));
+            recipes = new RecipeIndex(deduplicator.deduplicate(records));
+            planner = new CraftingTreePlanner(recipes, state, PRIORITY);
             recipeSnapshot = latest;
         }
         if (recipesChanged || itemMetadataChanged || bridgeChanged) {
             Map<EntryKey, IndexEntry> items = new LinkedHashMap<>();
             for (IndexEntry item : collector.collectItems()) items.put(item.getKey().identityKey(), item);
-            if (currentBridge != null) {
-                for (IndexEntry item : currentBridge.getItems()) {
-                    items.merge(item.getKey().identityKey(), item, UrvClientRuntime::mergeIndexEntries);
+            var bridgeItems = new LinkedHashMap<EntryKey, IndexEntry>();
+            currentBridges.forEach((source, bridge) -> {
+                try {
+                    for (IndexEntry item : bridge.getItems()) {
+                        bridgeItems.merge(item.getKey().identityKey(), item, (first, other) -> mergeIndexEntries(other, first));
+                    }
+                } catch (Throwable error) {
+                    LOGGER.warn("Could not collect {} ingredients", source, error);
                 }
-            }
+            });
+            bridgeItems.forEach((key, item) -> items.merge(key, item, UrvClientRuntime::mergeIndexEntries));
             itemRebuild = searchIndex.rebuildAsync(items.values());
             language = currentLanguage;
             advancedItemTooltips = currentAdvancedTooltips;
         }
         world = level;
-        bridge = currentBridge;
+        bridges = currentBridges;
+        bridgeVersions = versions;
     }
 
-    private static RecipeRecord mergeRecipeOutputs(RecipeRecord jei, RecipeRecord vanilla) {
-        var outputs = new ArrayList<>(jei.getOutputs());
-        var existing = new HashSet<EntryKey>();
-        for (EntryKey output : outputs) existing.add(output.identityKey());
-        for (EntryKey output : vanilla.getOutputs()) {
-            if (existing.add(output.identityKey())) outputs.add(output);
+    private static List<RecipeRecord> collectRecipes(String sourceName, RecipeSourceSpi source) {
+        var sandbox = new SandboxedRecipeSource(sourceName, "recipes", source);
+        var records = sandbox.getRecipes();
+        for (var failure : sandbox.getFailures()) {
+            LOGGER.warn("Could not collect {} {}", failure.getSourceName(), failure.getContext(), failure.getException());
         }
-        if (outputs.size() == jei.getOutputs().size()) return jei;
-        return new RecipeRecord(jei.getRecipeId(), jei.getCategoryId(), jei.getInputs(), outputs,
-                jei.getCatalysts(), jei.getSource(), jei.getLayout(), jei.getTransferKey());
+        return records;
     }
 
-    private static IndexEntry mergeIndexEntries(IndexEntry vanilla, IndexEntry jei) {
-        var aliases = new ArrayList<>(vanilla.getAliases());
-        aliases.addAll(jei.getAliases());
-        return new IndexEntry(jei.getKey(), jei.getDisplayName(), jei.getModId(), jei.getModName(),
-                jei.getTags(), jei.getTooltipLines(), aliases);
+    private static IndexEntry mergeIndexEntries(IndexEntry base, IndexEntry preferred) {
+        return base.withPreferredMetadata(preferred);
     }
 }

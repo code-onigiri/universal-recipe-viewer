@@ -1,9 +1,11 @@
 package io.github.codeonigiri.urv.tree;
 
+import io.github.codeonigiri.urv.dedup.SourcePriority;
 import io.github.codeonigiri.urv.index.RecipeIndex;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.IngredientNode;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
+import io.github.codeonigiri.urv.ir.RecipeRecord.Source;
 import io.github.codeonigiri.urv.ir.SimpleIngredientNode;
 import io.github.codeonigiri.urv.state.ViewerState;
 import org.junit.jupiter.api.Test;
@@ -109,6 +111,56 @@ class CraftingTreePlannerTest {
     }
 
     @Test
+    void resolvesAChainAcrossAllFourSources() {
+        EntryKey finished = EntryKey.item("test:finished", 1);
+        RecipeRecord rei = recipe("planks", Source.REI, LOG, PLANK.withAmount(4));
+        RecipeRecord jei = recipe("sticks", Source.JEI, PLANK, STICK);
+        RecipeRecord emi = recipe("sawdust", Source.EMI, STICK, SAWDUST);
+        RecipeRecord nativeRecipe = recipe("finish", SAWDUST, finished);
+
+        CraftingTreePlan plan = planner(new ViewerState(), jei, rei, emi, nativeRecipe).plan(finished, 2);
+        assertEquals(7, plan.getTotalCrafts());
+        assertEquals(Collections.singletonMap(LOG, 1L), plan.getRawIngredients());
+        assertEquals(Collections.singletonMap(PLANK, 2L), plan.getSurplusByproducts());
+        CraftingTreeNode node = plan.getRoot();
+        for (RecipeRecord recipe : Arrays.asList(nativeRecipe, emi, jei, rei)) {
+            assertEquals(recipe, node.getRecipe());
+            node = node.getChildren().get(0);
+        }
+        assertNull(node.getRecipe());
+    }
+
+    @Test
+    void usesSourcePriorityUnlessOverrideOrCycleRequiresAnotherProducer() {
+        RecipeRecord rei = recipe("rei", Source.REI, LOG, PLANK);
+        RecipeRecord jei = recipe("jei", Source.JEI, LOG, PLANK);
+        RecipeRecord emi = recipe("emi", Source.EMI, LOG, PLANK);
+        RecipeRecord nativeCycle = recipe("native", PLANK, PLANK);
+        RecipeIndex index = new RecipeIndex(Arrays.asList(rei, jei, emi, nativeCycle));
+        ViewerState state = new ViewerState();
+        CraftingTreePlanner planner = new CraftingTreePlanner(index, state);
+        assertEquals(emi, planner.plan(PLANK, 1).getRoot().getRecipe());
+        assertEquals(Collections.singletonMap(LOG, 1L), planner.plan(PLANK, 1).getRawIngredients());
+        assertEquals(jei, planner(new ViewerState(), rei, jei).plan(PLANK, 1).getRoot().getRecipe());
+        RecipeRecord nativeRecipe = recipe("native", LOG, PLANK);
+        assertEquals(nativeRecipe, planner(new ViewerState(), rei, jei, emi, nativeRecipe)
+                .plan(PLANK, 1).getRoot().getRecipe());
+
+        SourcePriority priority = new SourcePriority(Arrays.asList(Source.REI, Source.JEI, Source.EMI, Source.NATIVE));
+        assertEquals(rei, new CraftingTreePlanner(index, state, priority).plan(PLANK, 1).getRoot().getRecipe());
+        state.setDefaultRecipe(PLANK, "jei");
+        assertEquals(jei, planner.plan(PLANK, 1).getRoot().getRecipe());
+    }
+
+    @Test
+    void keepsExactTaggedOutputAheadOfHigherPriorityBaseFallback() {
+        EntryKey tagged = new EntryKey(EntryKey.Type.ITEM, PLANK.getId(), "tag", 1, 1);
+        RecipeRecord exact = recipe("exact", Source.REI, STICK, tagged);
+        RecipeRecord base = recipe("base", LOG, PLANK);
+        assertEquals(exact, planner(new ViewerState(), base, exact).plan(tagged, 1).getRoot().getRecipe());
+    }
+
+    @Test
     void ignoresInfoPagesAsCraftingStepsAndByproducts() {
         List<EntryKey> entries = Arrays.asList(PLANK, SAWDUST);
         RecipeRecord info = new RecipeRecord("info", "ingredient_info", Collections.emptyList(),
@@ -162,8 +214,12 @@ class CraftingTreePlannerTest {
     }
 
     private static RecipeRecord recipe(String id, EntryKey input, EntryKey... output) {
+        return recipe(id, Source.NATIVE, input, output);
+    }
+
+    private static RecipeRecord recipe(String id, Source source, EntryKey input, EntryKey... output) {
         List<IngredientNode> inputs = Collections.singletonList(new SimpleIngredientNode(Collections.singletonList(input)));
         return new RecipeRecord(id, "crafting", inputs, Arrays.asList(output), Collections.emptyList(),
-                RecipeRecord.Source.NATIVE, null, null);
+                source, null, null);
     }
 }

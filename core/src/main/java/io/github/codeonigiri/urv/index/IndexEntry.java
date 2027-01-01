@@ -5,6 +5,7 @@ import io.github.codeonigiri.urv.ir.EntryKey;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 public final class IndexEntry {
@@ -43,4 +44,13 @@ public final class IndexEntry {
     public List<String> getTags() { return tags; }
     public List<String> getTooltipLines() { return tooltipLines; }
     public List<String> getAliases() { return aliases; }
+
+    public IndexEntry withPreferredMetadata(IndexEntry preferred) {
+        List<String> mergedAliases = new ArrayList<>(aliases);
+        mergedAliases.addAll(preferred.aliases);
+        LinkedHashSet<String> mergedTags = new LinkedHashSet<>(tags);
+        mergedTags.addAll(preferred.tags);
+        return new IndexEntry(preferred.key, preferred.displayName, preferred.modId, preferred.modName,
+                mergedTags, preferred.tooltipLines.isEmpty() ? tooltipLines : preferred.tooltipLines, mergedAliases);
+    }
 }

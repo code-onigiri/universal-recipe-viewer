@@ -1,8 +1,8 @@
 package io.github.codeonigiri.urv.mc.ui.emi_like;
 
 import io.github.codeonigiri.urv.ir.EntryKey;
-import io.github.codeonigiri.urv.mc.bridge.jei.JeiBridgeState;
 import io.github.codeonigiri.urv.mc.platform.PlatformStackHandle;
+import io.github.codeonigiri.urv.mc.ui.common.ViewerBridgeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -88,8 +88,9 @@ final class OverlayGraphics {
             graphics.renderItem(stack, x, y);
             graphics.renderItemDecorations(minecraft.font, stack, x, y);
         } else {
-            var bridge = JeiBridgeState.getBridge();
-            if (bridge != null) bridge.drawIngredient(graphics, key, x, y);
+            for (var bridge : ViewerBridgeRegistry.active().values()) {
+                if (bridge.drawIngredient(graphics, key, x, y)) break;
+            }
         }
     }
 

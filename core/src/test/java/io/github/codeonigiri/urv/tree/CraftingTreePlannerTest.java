@@ -42,13 +42,39 @@ class CraftingTreePlannerTest {
         ViewerState state = new ViewerState();
         CraftingTreePlanner planner = planner(state,
                 recipe("cyclic", STICK, PLANK), recipe("normal", LOG, PLANK), recipe("sticks", PLANK, STICK));
+        state.setDefaultRecipe(PLANK, "cyclic");
         CraftingTreePlan cyclic = planner.plan(PLANK, 1);
         assertTrue(cyclic.getRoot().getChildren().get(0).getChildren().get(0).isCycleDetected());
         assertTrue(cyclic.getRawIngredients().isEmpty());
         state.setDefaultRecipe(PLANK, "normal");
         assertEquals(Collections.singletonMap(LOG, 1L), planner.plan(PLANK, 1).getRawIngredients());
         state.setDefaultRecipe(PLANK, "sticks");
+        assertEquals("normal", planner.plan(PLANK, 1).getRoot().getRecipe().getRecipeId());
+        state.setDefaultRecipe(PLANK, "cyclic");
         assertEquals("cyclic", planner.plan(PLANK, 1).getRoot().getRecipe().getRecipeId());
+    }
+
+    @Test
+    void prefersNonCyclicRecipeOverDecomposition() {
+        EntryKey coal = EntryKey.item("coal", 1);
+        EntryKey coalBlock = EntryKey.item("coal_block", 1);
+        EntryKey coalOre = EntryKey.item("coal_ore", 1);
+        CraftingTreePlanner planner = planner(new ViewerState(),
+                recipe("decomposition", coalBlock, coal.withAmount(9), SAWDUST),
+                recipe("block", coal.withAmount(9), coalBlock),
+                recipe("smelting", coalOre, coal));
+        CraftingTreePlan plan = planner.plan(coal, 1);
+        assertEquals("smelting", plan.getRoot().getRecipe().getRecipeId());
+        assertEquals(Collections.singletonMap(coalOre, 1L), plan.getRawIngredients());
+        assertTrue(plan.getSurplusByproducts().isEmpty());
+        assertEquals(1, plan.getTotalCrafts());
+    }
+
+    @Test
+    void reportsCycleWhenNoNonCyclicRecipeExists() {
+        CraftingTreePlanner planner = planner(new ViewerState(),
+                recipe("cyclic", STICK, PLANK), recipe("sticks", PLANK, STICK));
+        assertTrue(planner.plan(PLANK, 1).getRoot().getChildren().get(0).getChildren().get(0).isCycleDetected());
     }
 
     @Test

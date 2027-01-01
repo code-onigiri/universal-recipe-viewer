@@ -15,10 +15,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.ACCENT;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.MUTED;
-import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.PANEL_EDGE;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.PANEL;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.TEXT;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.WHITE;
 import static io.github.codeonigiri.urv.mc.ui.workspace.RecipeDetails.LINE;
 
 final class FlowchartView {
@@ -26,8 +26,10 @@ final class FlowchartView {
     private static final int NODE_HEIGHT = 34;
     private static final int COLUMN_STEP = 148;
     private static final int ROW_STEP = 46;
-    private static final int RAW = 0xFF72D2B1;
-    private static final int CYCLE = 0xFFFF939A;
+    private static final int RAW = 0xFF3B8E5C;
+    private static final int CYCLE = 0xFFB83B3B;
+    private static final int STONE = 0xFF2B2B2B;
+    private static final int CONNECTOR = 0xFFAEAEAE;
 
     private final UrvClientRuntime runtime;
     private final ViewerState state;
@@ -172,12 +174,12 @@ final class FlowchartView {
 
     private void renderCanvas(OverlayGraphics ui) {
         ui.panel(canvas);
+        Rect graph = graphBounds();
+        ui.recessed(new Rect(graph.x() - 1, graph.y() - 1, graph.width() + 2, graph.height() + 2), STONE);
         if (plan == null) {
-            ui.center(target == null ? "Choose an item to start." : "Batch is too large to calculate.", canvas, MUTED);
+            ui.center(target == null ? "Choose an item to start." : "Batch is too large to calculate.", graph, WHITE);
             return;
         }
-        var graph = new Rect(canvas.x() + 1, canvas.y() + 1, canvas.width() - 2, canvas.height() - 14);
-        ui.fill(graph, 0xFF171423);
         ui.graphics.enableScissor(graph.x(), graph.y(), graph.x() + graph.width(), graph.y() + graph.height());
         try {
             for (var position : nodes) {
@@ -189,11 +191,11 @@ final class FlowchartView {
                 int middle = (start + end) / 2;
                 int py = parent.y() + parent.height() / 2;
                 int cy = child.y() + child.height() / 2;
-                ui.fill(new Rect(start, py, middle - start + 1, 1), ACCENT);
-                ui.fill(new Rect(middle, Math.min(py, cy), 1, Math.abs(py - cy) + 1), ACCENT);
-                ui.fill(new Rect(middle, cy, end - middle, 1), ACCENT);
+                ui.fill(new Rect(start, py, middle - start + 1, 1), CONNECTOR);
+                ui.fill(new Rect(middle, Math.min(py, cy), 1, Math.abs(py - cy) + 1), CONNECTOR);
+                ui.fill(new Rect(middle, cy, end - middle, 1), CONNECTOR);
                 for (int i = 0; i < 4; i++) {
-                    ui.fill(new Rect(start + i, py - i, 1, i * 2 + 1), ACCENT);
+                    ui.fill(new Rect(start + i, py - i, 1, i * 2 + 1), CONNECTOR);
                 }
             }
             for (int i = 0; i < nodes.size(); i++) {
@@ -202,20 +204,20 @@ final class FlowchartView {
                 if (box.x() + box.width() <= graph.x() || box.y() + box.height() <= graph.y()
                         || box.x() >= graph.x() + graph.width() || box.y() >= graph.y() + graph.height()) continue;
                 var node = position.node();
-                int edge = node.isCycleDetected() ? CYCLE : node.getRecipe() == null ? RAW : PANEL_EDGE;
-                ui.fill(box, i == selected ? 0xFF44375E : box.contains(ui.mouseX, ui.mouseY) ? 0xFF3B324F : 0xFF282339);
-                ui.graphics.renderOutline(box.x(), box.y(), box.width(), box.height(), i == selected ? ACCENT : edge);
+                int surface = node.isCycleDetected() ? CYCLE : node.getRecipe() == null ? RAW : PANEL;
+                int text = surface == PANEL ? TEXT : WHITE;
+                ui.node(box, surface, i == selected);
                 String name = node.getNeededAmount() + "× " + ui.name(node.getTarget());
                 if (zoom >= 0.75) {
                     if (zoom >= 0.85) ui.item(box.x() + 4, box.y() + (box.height() - 16) / 2, node.getTarget());
                     int indent = zoom >= 0.85 ? 24 : 4;
                     int labelWidth = box.width() - indent - 3;
-                    ui.text(RecipeDetails.ellipsize(ui, name, labelWidth), box.x() + indent, box.y() + 3, labelWidth, TEXT);
+                    ui.text(RecipeDetails.ellipsize(ui, name, labelWidth), box.x() + indent, box.y() + 3, labelWidth, text);
                     ui.text(node.isCycleDetected() ? "Cycle" : node.getRecipe() == null ? "Raw"
                                     : node.getCraftCount() + " crafts",
-                            box.x() + indent, box.y() + 14, box.width() - indent - 3, edge == PANEL_EDGE ? MUTED : edge);
+                            box.x() + indent, box.y() + 14, box.width() - indent - 3, surface == PANEL ? MUTED : WHITE);
                 } else {
-                    ui.center(RecipeDetails.ellipsize(ui, name, box.width() - 2), box, TEXT);
+                    ui.center(RecipeDetails.ellipsize(ui, name, box.width() - 2), box, text);
                 }
                 if (graph.contains(ui.mouseX, ui.mouseY) && box.contains(ui.mouseX, ui.mouseY)) {
                     ui.tooltip(List.of(Component.literal(name)));
@@ -225,7 +227,7 @@ final class FlowchartView {
             ui.graphics.disableScissor();
         }
         ui.text(plan.getTotalCrafts() + " crafts  ·  Drag to pan / scroll to zoom", canvas.x() + 4,
-                canvas.y() + canvas.height() - 10, canvas.width() - 8, MUTED);
+                canvas.y() + canvas.height() - 12, canvas.width() - 8, MUTED);
     }
 
     private void renderInspector(OverlayGraphics ui) {
@@ -233,7 +235,7 @@ final class FlowchartView {
         int x = inspector.x() + 4;
         int width = inspector.width() - 8;
         int y = inspector.y() + 4;
-        ui.text("Node inspector", x, y, width, ACCENT);
+        ui.text("Node inspector", x, y, width, TEXT);
         if (nodes.isEmpty()) {
             ui.text("No plan to inspect.", x, y + LINE, width, MUTED);
             return;
@@ -245,7 +247,7 @@ final class FlowchartView {
         rows.add(new RecipeDetails.Row("Crafts: " + node.getCraftCount(), TEXT));
         if (recipe != null) {
             RecipeDetails.sections(ui, recipe).forEach(rows::addAll);
-            rows.add(new RecipeDetails.Row("Node surplus", ACCENT));
+            rows.add(new RecipeDetails.Row("Node surplus", TEXT));
             rows.addAll(RecipeDetails.amounts(ui, node.getSurplusOutputs()));
         } else {
             rows.add(new RecipeDetails.Row(node.isCycleDetected() ? "Cyclic dependency" : "Raw ingredient", MUTED));
@@ -283,7 +285,7 @@ final class FlowchartView {
 
     private static int summary(OverlayGraphics ui, Rect box, String heading, List<RecipeDetails.Row> rows, int scroll) {
         ui.panel(box);
-        ui.text(heading + (rows.size() > 2 ? "  ·  Scroll" : ""), box.x() + 4, box.y() + 5, box.width() - 8, ACCENT);
+        ui.text(heading + (rows.size() > 2 ? "  ·  Scroll" : ""), box.x() + 4, box.y() + 5, box.width() - 8, TEXT);
         return renderRows(ui, rows, box.x() + 4, box.y() + 19, box.width() - 8, 2, scroll);
     }
 
@@ -305,6 +307,10 @@ final class FlowchartView {
 
     private double originX() {
         return canvas.x() + 8;
+    }
+
+    private Rect graphBounds() {
+        return new Rect(canvas.x() + 4, canvas.y() + 4, canvas.width() - 8, canvas.height() - 18);
     }
 
     private double originY() {
@@ -348,7 +354,7 @@ final class FlowchartView {
 
     void release(double x, double y) {
         if (pressed && !moved && Math.hypot(x - pressX, y - pressY) < 3
-                && canvas.contains(x, y) && y < canvas.y() + canvas.height() - 13) {
+                && graphBounds().contains(x, y)) {
             for (int i = nodes.size() - 1; i >= 0; i--) {
                 if (box(nodes.get(i)).contains(x, y)) {
                     select(i);

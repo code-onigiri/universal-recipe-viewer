@@ -5,6 +5,7 @@ import io.github.codeonigiri.urv.mc.platform.PlatformStackHandle;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -13,13 +14,18 @@ import java.util.List;
 
 public final class OverlayGraphics {
     public static final int SLOT = 18;
-    public static final int TEXT = 0xFFF1EEFF;
-    public static final int MUTED = 0xFFBEBBD4;
-    public static final int ACCENT = 0xFFB39DFF;
-    public static final int PANEL = 0xEE201D30;
-    public static final int PANEL_EDGE = 0xFF554D70;
-    public static final int SLOT_BG = 0xFF302B43;
-    public static final int SLOT_HOVER = 0xFF685987;
+    public static final int TEXT = 0xFF404040;
+    public static final int MUTED = 0xFF5E5E5E;
+    public static final int WHITE = 0xFFFFFFFF;
+    public static final int PANEL = 0xFFC6C6C6;
+    public static final int RECESS = 0xFF8B8B8B;
+    public static final int BACKDROP = 0xA0000000;
+    private static final int BLACK = 0xFF000000;
+    private static final int SHADE = 0xFF555555;
+    private static final int INSET_SHADE = 0xFF373737;
+    private static final int HOVER = 0xFFD8D8D8;
+    private static final int PRESSED = 0xFF9E9E9E;
+    private static final int SLOT_HOVER = 0x80FFFFFF;
 
     public final Minecraft minecraft = Minecraft.getInstance();
     public final GuiGraphics graphics;
@@ -37,8 +43,39 @@ public final class OverlayGraphics {
     }
 
     public void panel(Rect box) {
-        fill(box, PANEL);
-        graphics.renderOutline(box.x, box.y, box.width, box.height, PANEL_EDGE);
+        raised(box, PANEL, 2, BLACK, false);
+    }
+
+    public void recessed(Rect box) {
+        recessed(box, RECESS);
+    }
+
+    public void recessed(Rect box, int surface) {
+        if (box.width < 2 || box.height < 2) return;
+        fill(box, surface);
+        bevel(box, 1, INSET_SHADE, WHITE);
+    }
+
+    private void raised(Rect box, int surface, int depth, int edge, boolean pressed) {
+        if (box.width <= 2 || box.height <= 2) return;
+        fill(box, edge);
+        Rect inside = new Rect(box.x + 1, box.y + 1, box.width - 2, box.height - 2);
+        fill(inside, surface);
+        if (inside.width >= depth * 2 && inside.height >= depth * 2) {
+            bevel(inside, depth, pressed ? SHADE : WHITE, pressed ? WHITE : SHADE);
+        }
+    }
+
+    private void bevel(Rect box, int depth, int topLeft, int bottomRight) {
+        fill(new Rect(box.x, box.y, box.width - depth, depth), topLeft);
+        fill(new Rect(box.x, box.y + depth, depth, box.height - depth), topLeft);
+        fill(new Rect(box.x + box.width - depth, box.y, depth, box.height), bottomRight);
+        fill(new Rect(box.x + depth, box.y + box.height - depth, box.width - depth, depth), bottomRight);
+    }
+
+    public void node(Rect box, int surface, boolean selected) {
+        int edge = selected ? WHITE : box.contains(mouseX, mouseY) ? HOVER : BLACK;
+        raised(box, surface, 1, edge, selected);
     }
 
     public void fill(Rect box, int color) {
@@ -47,13 +84,14 @@ public final class OverlayGraphics {
 
     public void text(String value, int x, int y, int width, int color) {
         if (width <= 0) return;
-        graphics.drawString(minecraft.font, minecraft.font.plainSubstrByWidth(value, width), x, y, color);
+        graphics.drawString(minecraft.font, minecraft.font.plainSubstrByWidth(value, width), x, y, color,
+                color == WHITE);
     }
 
     public void center(String value, Rect box, int color) {
         String visible = minecraft.font.plainSubstrByWidth(value, Math.max(0, box.width - 2));
-        graphics.drawCenteredString(minecraft.font, visible, box.x + box.width / 2,
-                box.y + (box.height - minecraft.font.lineHeight) / 2, color);
+        graphics.drawString(minecraft.font, visible, box.x + (box.width - minecraft.font.width(visible)) / 2,
+                box.y + (box.height - minecraft.font.lineHeight) / 2, color, color == WHITE);
     }
 
     public void button(Rect box, String label, boolean active, Runnable action) {
@@ -61,29 +99,43 @@ public final class OverlayGraphics {
     }
 
     public void button(Rect box, String label, boolean active, boolean enabled, Runnable action) {
-        boolean hover = box.contains(mouseX, mouseY);
-        fill(box, enabled && hover ? SLOT_HOVER : active ? 0xFF44375E : SLOT_BG);
-        graphics.renderOutline(box.x, box.y, box.width, box.height, active ? ACCENT : PANEL_EDGE);
+        int surface = !enabled ? RECESS : active ? PRESSED : box.contains(mouseX, mouseY) ? HOVER : PANEL;
+        raised(box, surface, 1, BLACK, active && enabled);
         center(label, box, enabled ? TEXT : MUTED);
         if (enabled) hits.add(new Hit(box, null, action));
     }
 
-    public void slot(int x, int y, EntryKey key, int color) {
-        slot(x, y, key, color, null);
+    public void tab(Rect box, String label, boolean active, Runnable action) {
+        raised(box, active ? PANEL : PRESSED, active ? 2 : 1, BLACK, false);
+        center(label, box, TEXT);
+        hits.add(new Hit(box, null, action));
     }
 
-    public void slot(int x, int y, EntryKey key, int color, String extra) {
+    public void slot(int x, int y, EntryKey key) {
+        slot(x, y, key, null);
+    }
+
+    public void slot(int x, int y, EntryKey key, String extra) {
         Rect box = new Rect(x, y, SLOT, SLOT);
+        recessed(box);
+        renderSlot(box, key, extra);
+    }
+
+    public void gridSlot(int x, int y, EntryKey key) {
+        renderSlot(new Rect(x, y, SLOT, SLOT), key, null);
+    }
+
+    private void renderSlot(Rect box, EntryKey key, String extra) {
+        int x = box.x + 1;
+        int y = box.y + 1;
         boolean hover = box.contains(mouseX, mouseY);
-        fill(box, hover ? SLOT_HOVER : SLOT_BG);
-        graphics.renderOutline(x, y, SLOT, SLOT, color);
+        if (key != null) item(x, y, key);
+        if (hover) graphics.fill(RenderType.guiOverlay(), x, y, x + 16, y + 16, SLOT_HOVER);
         if (key == null) return;
-        item(x + 1, y + 1, key);
-        ItemStack stack = stack(key);
         hits.add(new Hit(box, key, null));
         if (hover) {
-            tooltip = stack;
-            tooltipText = stack.isEmpty() ? List.of(Component.literal(key.getId())) : List.of();
+            tooltip = stack(key);
+            tooltipText = tooltip.isEmpty() ? List.of(Component.literal(key.getId())) : List.of();
             tooltipExtra = extra;
         }
     }

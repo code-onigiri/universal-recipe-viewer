@@ -20,9 +20,9 @@ import org.lwjgl.glfw.GLFW;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.ACCENT;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.BACKDROP;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.MUTED;
-import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.PANEL_EDGE;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.SLOT;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.TEXT;
 
 public final class WorkspaceOverlay implements ViewerOverlay {
@@ -74,11 +74,10 @@ public final class WorkspaceOverlay implements ViewerOverlay {
         graphics.pose().pushPose();
         try {
             graphics.pose().translate(0, 0, 450);
-            ui.fill(new Rect(0, 0, screen.width, screen.height), 0x950E0917);
+            ui.fill(new Rect(0, 0, screen.width, screen.height), BACKDROP);
             ui.panel(new Rect(6, 6, right - 6, bottom - 6));
-            ui.fill(new Rect(7, 7, right - 8, 2), ACCENT);
-            ui.button(new Rect(12, 12, 69, 16), "Flowchart", !comparing, () -> openTab(false));
-            ui.button(new Rect(84, 12, 90, 16), "Compare (" + state.getComparisonRecipes().size() + ")",
+            ui.tab(new Rect(12, 12, 69, 16), "Flowchart", !comparing, () -> openTab(false));
+            ui.tab(new Rect(84, 12, 90, 16), "Compare (" + state.getComparisonRecipes().size() + ")",
                     comparing, () -> openTab(true));
             ui.button(new Rect(right - 66, 12, 60, 16), "EMI Mode", false, this::returnToEmi);
             if (target != null) ui.item(12, 30, target);
@@ -125,18 +124,19 @@ public final class WorkspaceOverlay implements ViewerOverlay {
             indexedQuery = query;
             if (rebuild.isDone()) indexedRebuild = rebuild;
         }
-        int columns = Math.max(1, body.width() / OverlayGraphics.SLOT);
-        int rows = Math.max(1, (body.height() - 42) / OverlayGraphics.SLOT);
+        int columns = Math.max(1, body.width() / SLOT);
+        int rows = Math.max(1, (body.height() - 42) / SLOT);
         int capacity = columns * rows;
         int pages = Math.max(1, (results.size() + capacity - 1) / capacity);
         page = Math.min(page, pages - 1);
         int offset = page * capacity;
         for (int i = 0; i < capacity && offset + i < results.size(); i++) {
             var item = results.get(offset + i);
-            int x = body.x() + i % columns * OverlayGraphics.SLOT;
-            int y = body.y() + 21 + i / columns * OverlayGraphics.SLOT;
-            ui.slot(x, y, item.getKey(), item.getKey().identityKey().equals(target()) ? ACCENT : PANEL_EDGE);
-            ui.hits.add(new Hit(new Rect(x, y, OverlayGraphics.SLOT, OverlayGraphics.SLOT), null,
+            int x = body.x() + i % columns * SLOT;
+            int y = body.y() + 21 + i / columns * SLOT;
+            ui.slot(x, y, item.getKey());
+            if (item.getKey().identityKey().equals(target())) ui.fill(new Rect(x + 1, y + SLOT - 2, SLOT - 2, 1), TEXT);
+            ui.hits.add(new Hit(new Rect(x, y, SLOT, SLOT), null,
                     () -> selectTarget(item.getKey())));
         }
         if (results.isEmpty()) {

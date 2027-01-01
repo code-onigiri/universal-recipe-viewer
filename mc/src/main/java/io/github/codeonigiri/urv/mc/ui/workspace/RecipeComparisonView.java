@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.ACCENT;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.MUTED;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.TEXT;
 import static io.github.codeonigiri.urv.mc.ui.workspace.RecipeDetails.LINE;
@@ -87,7 +86,7 @@ final class RecipeComparisonView {
             String label = recipe != null && !recipe.getOutputs().isEmpty()
                     ? ui.name(recipe.getOutputs().get(0)) : id;
             int selected = first + i;
-            ui.button(tab, label, id.equals(activeRecipe), () -> {
+            ui.tab(tab, label, id.equals(activeRecipe), () -> {
                 activeRecipe = id;
                 first = Math.min(selected, pinned.size() - count);
                 scroll = 0;

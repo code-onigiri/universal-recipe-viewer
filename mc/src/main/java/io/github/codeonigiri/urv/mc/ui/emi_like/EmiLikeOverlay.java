@@ -33,17 +33,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.IntConsumer;
 
-import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.ACCENT;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.MUTED;
-import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.PANEL_EDGE;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.SLOT;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.TEXT;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.WHITE;
 
 public final class EmiLikeOverlay implements ViewerOverlay {
     private static final int PANEL_WIDTH = 170;
     private static final int RECIPE_BOOK_SPACE = 149;
     private static final int MARGIN = 6;
+    private static final int GRID_BACKING = 0x33000000;
+    private static final int INDEX_CHROME = 38;
     private static final int PADDING = 4;
 
     private final UrvClientRuntime runtime;
@@ -104,7 +106,7 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         int indexWidth = Math.min(PANEL_WIDTH, screen.width - indexX - MARGIN);
         int availableHeight = screen.height - MARGIN * 2;
         Rect favorites = freePanel(MARGIN, leftWidth, availableHeight, 91, exclusions);
-        Rect index = freePanel(indexX, indexWidth, availableHeight, SLOT + 54, exclusions);
+        Rect index = freePanel(indexX, indexWidth, availableHeight, SLOT + INDEX_CHROME, exclusions);
 
         OverlayGraphics ui = new OverlayGraphics(graphics, mouseX, mouseY);
         if (favorites != null) drawFavorites(ui, favorites);
@@ -190,32 +192,28 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         int y = area.y();
         int width = area.width();
         int columns = Math.max(1, (width - PADDING * 2) / SLOT);
-        int rows = Math.max(1, (area.height() - 54) / SLOT);
+        int rows = Math.max(1, (area.height() - INDEX_CHROME) / SLOT);
         int capacity = columns * rows;
         pages = pageCount(results.size(), capacity);
         page = Math.min(page, pages - 1);
-        int panelHeight = rows * SLOT + 54;
+        int panelHeight = rows * SLOT + INDEX_CHROME;
         indexBounds = new Rect(x, y, width, panelHeight);
-        ui.panel(indexBounds);
-        ui.fill(new Rect(x + 1, y + 1, width - 2, 2), ACCENT);
-        ui.center("Item index", new Rect(x, y + 3, width, 14), TEXT);
+        ui.fill(indexBounds, GRID_BACKING);
+        drawPagination(ui, x, y + 2, width, page, pages, this::changePage);
         int gridX = x + (width - columns * SLOT) / 2;
         int offset = page * capacity;
         for (int i = 0; i < capacity && offset + i < results.size(); i++) {
             EntryKey key = results.get(offset + i).getKey();
-            ui.slot(gridX + i % columns * SLOT, y + 18 + i / columns * SLOT, key,
-                    state.containsFavorite(key) ? ACCENT : PANEL_EDGE);
+            int slotX = gridX + i % columns * SLOT;
+            int slotY = y + 18 + i / columns * SLOT;
+            ui.gridSlot(slotX, slotY, key);
+            if (state.containsFavorite(key)) ui.fill(new Rect(slotX, slotY, 2, 2), 0xFFFFD34E);
         }
         if (results.isEmpty()) {
             ui.center(indexedRebuild == runtime.getItemRebuild() ? "No matches" : "Indexing…",
-                    new Rect(x, y + 18, width, Math.min(rows * SLOT, 28)), MUTED);
+                    new Rect(x, y + 18, width, Math.min(rows * SLOT, 28)), WHITE);
         }
-        int footer = y + 19 + rows * SLOT;
-        ui.button(new Rect(x + 4, footer, 11, 13), "<", false, () -> changePage(-1));
-        ui.center((page + 1) + "/" + pages, new Rect(x + 15, footer, width - 30, 13), MUTED);
-        ui.button(new Rect(x + width - 15, footer, 11, 13), ">", false, () -> changePage(1));
-
-        Rect bounds = new Rect(x + 4, footer + 16, width - 8, 15);
+        Rect bounds = new Rect(x + 4, y + 20 + rows * SLOT, width - 8, 15);
         if (searchBox == null || !bounds.equals(searchBounds)) {
             boolean focused = searchBox != null && searchBox.isFocused();
             searchBox = new EditBox(ui.minecraft.font, bounds.x(), bounds.y(), bounds.width(), bounds.height(),
@@ -243,23 +241,25 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         favoritePages = pageCount(favorites.size(), capacity);
         favoritePage = Math.min(favoritePage, favoritePages - 1);
         favoriteBounds = new Rect(x, y, width, 91);
-        ui.panel(favoriteBounds);
-        ui.fill(new Rect(x + 1, y + 1, width - 2, 2), ACCENT);
-        ui.center("Favorites", new Rect(x, y + 3, width, 14), TEXT);
+        ui.fill(favoriteBounds, GRID_BACKING);
+        if (favoritePages > 1) drawPagination(ui, x, y + 2, width, favoritePage, favoritePages, this::changeFavoritePage);
+        else ui.center("Favorites", new Rect(x, y + 2, width, 13), WHITE);
         int start = favoritePage * capacity;
         int gridX = x + (width - columns * SLOT) / 2;
         for (int i = 0; i < capacity && start + i < favorites.size(); i++) {
-            ui.slot(gridX + i % columns * SLOT, y + 18 + i / columns * SLOT,
-                    favorites.get(start + i), PANEL_EDGE);
+            ui.gridSlot(gridX + i % columns * SLOT, y + 18 + i / columns * SLOT, favorites.get(start + i));
         }
         if (favorites.isEmpty()) {
-            ui.center("Hover + A", new Rect(x, y + 25, width, 21), MUTED);
-        } else if (favoritePages > 1) {
-            ui.button(new Rect(x + 4, y + 74, 11, 13), "<", false, () -> changeFavoritePage(-1));
-            ui.center((favoritePage + 1) + "/" + favoritePages, new Rect(x + 15, y + 74, width - 30, 13), MUTED);
-            ui.button(new Rect(x + width - 15, y + 74, 11, 13), ">", false, () -> changeFavoritePage(1));
+            ui.center("Hover + A", new Rect(x, y + 25, width, 21), WHITE);
         }
         if (area.height() > 143) drawPinnedTree(ui, x, y + 96, width, area.height() - 96);
+    }
+
+    private static void drawPagination(OverlayGraphics ui, int x, int y, int width, int page, int pages,
+                                       IntConsumer change) {
+        ui.button(new Rect(x + 2, y, 11, 13), "<", false, page > 0, () -> change.accept(-1));
+        ui.center((page + 1) + " / " + pages, new Rect(x + 13, y, width - 26, 13), WHITE);
+        ui.button(new Rect(x + width - 13, y, 11, 13), ">", false, page + 1 < pages, () -> change.accept(1));
     }
 
     private void drawPinnedTree(OverlayGraphics ui, int x, int y, int width, int height) {
@@ -286,10 +286,10 @@ public final class EmiLikeOverlay implements ViewerOverlay {
                 pinnedPlan = null;
             }
         }
-        ui.slot(x + 4, y + 17, target, ACCENT);
+        ui.slot(x + 4, y + 17, target);
         ui.button(new Rect(x + 24, y + 17, width - 28, 18), "Batch: " + batch, true,
                 () -> show(state.pushHistory(target, false), true));
-        ui.text("Raw ingredients", x + 4, y + 40, width - 8, ACCENT);
+        ui.text("Raw ingredients", x + 4, y + 40, width - 8, TEXT);
         if (pinnedPlan == null || pinnedPlan.getRawIngredients().isEmpty()) {
             ui.text(pinnedPlan == null ? "Batch too large" : "None", x + 4, y + 52, width - 8, MUTED);
             return;

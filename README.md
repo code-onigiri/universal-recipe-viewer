@@ -17,6 +17,13 @@ Left-click an item or hover and press **R** for recipes. Right-click or press
 back in recipe history. Open the **Tree** tab to adjust the batch size and pin
 the plan beside your inventory.
 
+URV shows on-demand crafting examples for leather dyeing, firework rockets,
+tipped arrows, and shulker box coloring. Open a recipe from the item list to
+browse examples, or inspect a stack in your inventory to look up its specific
+color, rocket configuration, or potion. Arbitrary mixtures of leather dyes
+aren't reverse-searched; exact leather colors are matched against single dyes
+and two-dye mixes.
+
 When JEI is installed, its recipes and ingredients appear in the viewer.
 Press **F8** on a container screen to switch between URV and native JEI.
 Use **+** to transfer a supported recipe (**Shift** for as many as possible),

@@ -11,9 +11,12 @@ import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.Widget;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
 import io.github.codeonigiri.urv.mc.platform.OutputChance;
+import io.github.codeonigiri.urv.mc.platform.PlatformNetwork;
+import io.github.codeonigiri.urv.mc.platform.RecipeTransferExecutor;
 import io.github.codeonigiri.urv.mc.platform.UrvClientRuntime;
 import io.github.codeonigiri.urv.mc.ui.common.DelegateCanvas;
-import io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.Rect;
+import io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics;
+import io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.Rect;
 import io.github.codeonigiri.urv.state.ViewerState;
 import io.github.codeonigiri.urv.state.ViewerState.RecipeVisit;
 import io.github.codeonigiri.urv.tree.CraftingTreeNode;
@@ -21,6 +24,7 @@ import io.github.codeonigiri.urv.tree.CraftingTreePlan;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.network.chat.Component;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -32,10 +36,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.ACCENT;
-import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.MUTED;
-import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.PANEL_EDGE;
-import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.TEXT;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.ACCENT;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.MUTED;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.PANEL_EDGE;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.TEXT;
 
 final class RecipeOverlayView {
     private static final Map<String, String> CATEGORIES = Map.of(
@@ -193,8 +197,23 @@ final class RecipeOverlayView {
             }
             canvas.render(ui.graphics, ui.mouseX, ui.mouseY);
         }
-        if (delegate != null) {
-            boolean max = Screen.hasShiftDown();
+        boolean max = Screen.hasShiftDown();
+        var status = RecipeTransferExecutor.preview(screen.getMenu(), ui.minecraft.player, record, max);
+        if (status != RecipeTransferExecutor.Status.UNSUPPORTED) {
+            boolean connected = PlatformNetwork.canSendTransfer();
+            boolean ready = connected && status == RecipeTransferExecutor.Status.READY;
+            Rect transferBox = new Rect(x, bottom - 32, 15, 15);
+            ui.button(transferBox, "+", false, ready, () -> {
+                boolean shift = Screen.hasShiftDown();
+                if (RecipeTransferExecutor.preview(screen.getMenu(), ui.minecraft.player, record, shift)
+                        == RecipeTransferExecutor.Status.READY
+                        && PlatformNetwork.sendTransfer(record.getCategoryId(), record.getRecipeId(), shift)) close.run();
+            });
+            if (transferBox.contains(ui.mouseX, ui.mouseY)) {
+                ui.tooltip(List.of(Component.literal(!connected ? "Recipe transfers are unavailable on this server"
+                        : ready ? "Fill recipe slots (Shift: maximum)" : "Missing ingredients or no room to clear the inputs")));
+            }
+        } else if (delegate != null) {
             var transfer = delegate.transfer(screen, max);
             if (transfer != null) {
                 Rect transferBox = new Rect(x, bottom - 32, 15, 15);
@@ -208,6 +227,15 @@ final class RecipeOverlayView {
             }
         }
         String id = record.getRecipeId();
+        if (id != null) {
+            boolean pinned = state.isComparisonRecipePinned(id);
+            var pin = new Rect(x + 20, bottom - 32, 40, 15);
+            ui.button(pin, pinned ? "Unpin" : "Pin", pinned, () -> state.toggleComparisonRecipe(id));
+            if (pin.contains(ui.mouseX, ui.mouseY)) {
+                ui.tooltip(List.of(Component.literal(
+                        pinned ? "Remove from Workspace comparison" : "Pin to Workspace comparison")));
+            }
+        }
         if (id != null && !visit.isUses()) {
             boolean isDefault = id.equals(state.getDefaultRecipe(target()));
             ui.button(new Rect(x + width - 86, bottom - 32, 86, 15), isDefault ? "Clear default" : "Set default",
@@ -266,6 +294,10 @@ final class RecipeOverlayView {
         if (pressed != null) pressed.mouseReleased(x, y, button, modifiers);
     }
 
+    void cancelDrag() {
+        pressedCanvases.clear();
+    }
+
     boolean delegateScroll(double x, double y, double delta) {
         return canvas != null && canvas.scroll(x, y, delta);
     }
@@ -286,10 +318,14 @@ final class RecipeOverlayView {
     }
 
     private void renderTree(OverlayGraphics ui, int x, int y, int width, int bottom) {
+        boolean pinned = target().equals(state.getPinnedTarget());
+        if (pinned && batch != state.getBatchSize()) {
+            batch = state.getBatchSize();
+            rebuildTree();
+        }
         ui.button(new Rect(x, y, 17, 16), "−", false, () -> changeBatch(-1));
         ui.center("Batch: " + batch, new Rect(x + 19, y, 70, 16), TEXT);
         ui.button(new Rect(x + 91, y, 17, 16), "+", false, () -> changeBatch(1));
-        boolean pinned = target().equals(state.getPinnedTarget());
         ui.button(new Rect(x + width - 52, y, 52, 16), pinned ? "Unpin" : "Pin", pinned, () -> {
             if (pinned) state.unpinTree();
             else state.pinTree(target(), batch);

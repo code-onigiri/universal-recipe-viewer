@@ -14,6 +14,7 @@ import java.util.Set;
 public final class ViewerState {
     private String searchQuery = "";
     private final Set<EntryKey> favorites = new LinkedHashSet<>();
+    private final Set<String> comparisonRecipes = new LinkedHashSet<>();
     private final List<RecipeVisit> history = new ArrayList<>();
     private int historyPosition = -1;
     private final Map<EntryKey, String> defaultRecipes = new HashMap<>();
@@ -30,6 +31,21 @@ public final class ViewerState {
     public boolean removeFavorite(EntryKey key) { return favorites.remove(key.identityKey()); }
     public boolean containsFavorite(EntryKey key) { return favorites.contains(key.identityKey()); }
     public boolean toggleFavorite(EntryKey key) { return !removeFavorite(key) && addFavorite(key); }
+
+    public List<String> getComparisonRecipes() {
+        return Collections.unmodifiableList(new ArrayList<>(comparisonRecipes));
+    }
+
+    public boolean pinComparisonRecipe(String recipeId) {
+        return comparisonRecipes.add(Objects.requireNonNull(recipeId, "recipeId"));
+    }
+
+    public boolean unpinComparisonRecipe(String recipeId) { return comparisonRecipes.remove(recipeId); }
+    public boolean toggleComparisonRecipe(String recipeId) {
+        return !unpinComparisonRecipe(recipeId) && pinComparisonRecipe(recipeId);
+    }
+    public boolean isComparisonRecipePinned(String recipeId) { return comparisonRecipes.contains(recipeId); }
+    public void clearComparisonRecipes() { comparisonRecipes.clear(); }
 
     public RecipeVisit pushHistory(EntryKey key, boolean uses) {
         RecipeVisit current = getCurrentVisit();

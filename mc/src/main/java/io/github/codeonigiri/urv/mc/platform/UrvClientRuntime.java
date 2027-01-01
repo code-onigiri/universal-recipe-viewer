@@ -14,8 +14,11 @@ import io.github.codeonigiri.urv.ir.RecipeRecord;
 import io.github.codeonigiri.urv.mc.exporter.UrvPluginManager;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerBridge;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerBridgeRegistry;
+import io.github.codeonigiri.urv.mc.ui.common.ViewerOverlay;
 import io.github.codeonigiri.urv.mc.ui.emi_like.EmiLikeOverlay;
+import io.github.codeonigiri.urv.mc.ui.workspace.WorkspaceOverlay;
 import io.github.codeonigiri.urv.spi.RecipeSourceSpi;
+import io.github.codeonigiri.urv.state.ViewerMode;
 import io.github.codeonigiri.urv.state.ViewerState;
 import io.github.codeonigiri.urv.tree.CraftingTreePlanner;
 import net.minecraft.client.Minecraft;
@@ -39,7 +42,9 @@ public final class UrvClientRuntime {
     private final SearchIndex searchIndex = new SearchIndex();
     private final RecipeDeduplicator deduplicator = new RecipeDeduplicator(PRIORITY);
     private final ViewerState state = new ViewerState();
-    private final EmiLikeOverlay overlay = new EmiLikeOverlay(this);
+    private final ViewerOverlay emiLikeOverlay = new EmiLikeOverlay(this);
+    private final ViewerOverlay workspaceOverlay = new WorkspaceOverlay(this);
+    private ViewerOverlay activeOverlay = emiLikeOverlay;
     private RecipeIndex recipes = new RecipeIndex(List.of());
     private CraftingTreePlanner planner = new CraftingTreePlanner(recipes, state, PRIORITY);
     private CompletableFuture<Void> itemRebuild = CompletableFuture.completedFuture(null);
@@ -61,7 +66,14 @@ public final class UrvClientRuntime {
     public RecipeIndex getRecipeIndex() { return recipes; }
     public CraftingTreePlanner getPlanner() { return planner; }
     public ViewerState getState() { return state; }
-    public EmiLikeOverlay getOverlay() { return overlay; }
+    public ViewerOverlay getOverlay() {
+        ViewerOverlay selected = state.getMode() == ViewerMode.WORKSPACE ? workspaceOverlay : emiLikeOverlay;
+        if (selected != activeOverlay) {
+            activeOverlay.cancelDrag();
+            activeOverlay = selected;
+        }
+        return activeOverlay;
+    }
     public CompletableFuture<Void> getItemRebuild() { return itemRebuild; }
     public PluginData getPluginData() { return UrvPluginManager.getPluginData(); }
 

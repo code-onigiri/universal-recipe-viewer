@@ -102,8 +102,8 @@ dependencies {
     modCompileOnly("mezz.jei:jei-$minecraftVersion-$commonJeiApi:$jeiVersion")
     modCompileOnly("mezz.jei:jei-$minecraftVersion-$loader-api:$jeiVersion")
     val emi = "dev.emi:emi-$loader:$emiVersion"
-    if (loader == "fabric" && withEmiRuntime.get()) {
-        modCompileOnly("net.fabricmc.fabric-api:fabric-api:${property("fabric_api_version")}")
+    if (loader == "fabric") {
+        modImplementation(fabricApi.module("fabric-networking-api-v1", property("fabric_api_version").toString()))
     }
     // The full artifact includes the API and the internal UI hooks.
     modCompileOnly(emi) { isTransitive = false }

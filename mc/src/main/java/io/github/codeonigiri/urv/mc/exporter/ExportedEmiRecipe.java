@@ -20,6 +20,7 @@ import java.util.List;
 public final class ExportedEmiRecipe implements EmiRecipe {
     private final EmiRecipeCategory category;
     private final ResourceLocation id;
+    private final RecipeRecord recipe;
     private final DeclarativeWidgetTree layout;
     private final List<EmiIngredient> inputs;
     private final List<EmiIngredient> catalysts;
@@ -28,6 +29,7 @@ public final class ExportedEmiRecipe implements EmiRecipe {
     ExportedEmiRecipe(EmiRecipeCategory category, RecipeRecord recipe) {
         this.category = category;
         this.id = ExportedRecipes.recipeId(recipe);
+        this.recipe = recipe;
         this.layout = ExportedRecipes.layout(recipe);
         this.inputs = recipe.getInputs().stream().map(input -> ingredient(input.getAlternatives())).toList();
         this.catalysts = recipe.getCatalysts().stream().map(ExportedEmiRecipe::stack).filter(stack -> !stack.isEmpty())
@@ -42,6 +44,7 @@ public final class ExportedEmiRecipe implements EmiRecipe {
     @Override public List<EmiStack> getOutputs() { return outputs; }
     @Override public int getDisplayWidth() { return layout.getWidth(); }
     @Override public int getDisplayHeight() { return layout.getHeight(); }
+    RecipeRecord recipe() { return recipe; }
 
     @Override
     public void addWidgets(WidgetHolder widgets) {

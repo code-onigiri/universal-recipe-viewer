@@ -19,6 +19,7 @@
   ],
   "depends": {
     "fabricloader": ">=${loaderVersion}",
+    "fabric-networking-api-v1": "*",
     "minecraft": "${minecraftVersion}",
     "java": ">=${javaRelease}"
   }

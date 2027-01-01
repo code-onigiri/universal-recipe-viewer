@@ -8,6 +8,7 @@ public interface ViewerOverlay {
     boolean mouseClicked(AbstractContainerScreen<?> screen, double x, double y, int button);
     boolean mouseDragged(AbstractContainerScreen<?> screen, double x, double y, int button, double dx, double dy);
     void mouseReleased(AbstractContainerScreen<?> screen, double x, double y, int button);
+    void cancelDrag();
     boolean mouseScrolled(AbstractContainerScreen<?> screen, double x, double y, double delta);
     boolean keyPressed(AbstractContainerScreen<?> screen, int key, int scanCode, int modifiers);
     boolean charTyped(AbstractContainerScreen<?> screen, int codePoint, int modifiers);

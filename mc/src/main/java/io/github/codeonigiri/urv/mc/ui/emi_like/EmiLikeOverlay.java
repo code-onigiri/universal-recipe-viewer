@@ -6,11 +6,12 @@ import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.mc.platform.ContainerLayout;
 import io.github.codeonigiri.urv.mc.platform.PlatformStackHandle;
 import io.github.codeonigiri.urv.mc.platform.UrvClientRuntime;
+import io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics;
+import io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.Hit;
+import io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.Rect;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerBridge;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerBridgeRegistry;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerOverlay;
-import io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.Hit;
-import io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.Rect;
 import io.github.codeonigiri.urv.state.ViewerMode;
 import io.github.codeonigiri.urv.state.ViewerState;
 import io.github.codeonigiri.urv.state.ViewerState.RecipeVisit;
@@ -33,11 +34,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
-import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.ACCENT;
-import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.MUTED;
-import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.PANEL_EDGE;
-import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.SLOT;
-import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.TEXT;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.ACCENT;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.MUTED;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.PANEL_EDGE;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.SLOT;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.TEXT;
 
 public final class EmiLikeOverlay implements ViewerOverlay {
     private static final int PANEL_WIDTH = 170;
@@ -121,6 +122,10 @@ public final class EmiLikeOverlay implements ViewerOverlay {
                 ui = new OverlayGraphics(graphics, mouseX, mouseY);
                 modal.render(ui, screen);
             }
+            ui.button(new Rect((screen.width - 68) / 2, 4, 68, 16), "Workspace", false, () -> {
+                if (searchBox != null) searchBox.setFocused(false);
+                state.setMode(ViewerMode.WORKSPACE);
+            });
             hits = ui.hits;
             updateDrag(screen, mouseX, mouseY);
             if (ghostDrags.isEmpty()) ui.tooltip();
@@ -358,10 +363,12 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         if (!handled && !pending.moved()) open(pending.key(), false);
     }
 
+    @Override
     public void cancelDrag() {
         ghostDrags.forEach(ViewerBridge.GhostDrag::cancel);
         ghostDrags.clear();
         pendingDrag = null;
+        if (modal != null) modal.cancelDrag();
     }
 
     private void updateDrag(AbstractContainerScreen<?> screen, double x, double y) {

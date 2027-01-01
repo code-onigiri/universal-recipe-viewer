@@ -25,6 +25,7 @@ public final class UrvClientRuntime {
     private CompletableFuture<Void> itemRebuild = CompletableFuture.completedFuture(null);
     private ClientLevel world;
     private Language language;
+    private boolean advancedItemTooltips;
     private Map<String, Recipe<?>> recipeSnapshot = Map.of();
     private long nextRefresh;
 
@@ -46,7 +47,9 @@ public final class UrvClientRuntime {
         long time = System.nanoTime();
         boolean newWorld = level != world;
         Language currentLanguage = Language.getInstance();
-        if (!newWorld && language == currentLanguage && time - nextRefresh < 0) return;
+        boolean currentAdvancedTooltips = minecraft.options.advancedItemTooltips;
+        boolean itemMetadataChanged = language != currentLanguage || advancedItemTooltips != currentAdvancedTooltips;
+        if (!newWorld && !itemMetadataChanged && time - nextRefresh < 0) return;
         nextRefresh = time + 1_000_000_000L;
         VanillaRecipeCollector collector = new VanillaRecipeCollector(minecraft);
         Map<String, Recipe<?>> latest = collector.snapshot(level);
@@ -56,9 +59,10 @@ public final class UrvClientRuntime {
             planner = new CraftingTreePlanner(recipes, state);
             recipeSnapshot = latest;
         }
-        if (recipesChanged || language != currentLanguage) {
+        if (recipesChanged || itemMetadataChanged) {
             itemRebuild = searchIndex.rebuildAsync(collector.collectItems());
             language = currentLanguage;
+            advancedItemTooltips = currentAdvancedTooltips;
         }
         world = level;
     }

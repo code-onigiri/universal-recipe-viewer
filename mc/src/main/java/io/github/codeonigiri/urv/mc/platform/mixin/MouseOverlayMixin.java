@@ -32,6 +32,16 @@ abstract class MouseOverlayMixin {
         }
     }
 
+    @Inject(method = "onMove", at = @At("HEAD"))
+    private void urvDrag(long window, double x, double y, CallbackInfo ci) {
+        Screen screen = minecraft.screen;
+        if (screen == null || window != minecraft.getWindow().getWindow() || minecraft.getOverlay() != null) return;
+        double scaleX = (double) screen.width / minecraft.getWindow().getScreenWidth();
+        double scaleY = (double) screen.height / minecraft.getWindow().getScreenHeight();
+        ClientOverlayHooks.dragCapturedButtons(screen, x * scaleX, y * scaleY,
+                (x - xpos()) * scaleX, (y - ypos()) * scaleY);
+    }
+
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void urvScroll(long window, double horizontal, double vertical, CallbackInfo ci) {
         Screen screen = minecraft.screen;

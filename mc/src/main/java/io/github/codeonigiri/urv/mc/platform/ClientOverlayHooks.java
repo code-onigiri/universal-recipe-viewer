@@ -41,6 +41,15 @@ public final class ClientOverlayHooks {
         return false;
     }
 
+    public static boolean drag(Screen screen, double x, double y, int button, double dx, double dy) {
+        return CAPTURED_BUTTONS.contains(button)
+                && dispatch(screen, (overlay, container) -> overlay.mouseDragged(container, x, y, button, dx, dy));
+    }
+
+    public static void dragCapturedButtons(Screen screen, double x, double y, double dx, double dy) {
+        for (int button : CAPTURED_BUTTONS) drag(screen, x, y, button, dx, dy);
+    }
+
     public static boolean scroll(Screen screen, double x, double y, double delta) {
         return dispatch(screen, (overlay, container) -> overlay.mouseScrolled(container, x, y, delta));
     }

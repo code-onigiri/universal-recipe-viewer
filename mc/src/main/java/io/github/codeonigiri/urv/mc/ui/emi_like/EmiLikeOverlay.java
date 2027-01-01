@@ -324,14 +324,20 @@ public final class EmiLikeOverlay implements ViewerOverlay {
             return true;
         }
         if (modal != null) {
-            modal.delegateInput(x, y, InputConstants.Type.MOUSE.getOrCreate(button), modifiers());
+            modal.delegateMousePressed(x, y, button, modifiers());
             return true;
         }
         return inPanel(indexBounds, x, y) || inPanel(favoriteBounds, x, y);
     }
 
     @Override
+    public boolean mouseDragged(AbstractContainerScreen<?> screen, double x, double y, int button, double dx, double dy) {
+        return screen == activeScreen && modal != null && modal.delegateMouseDragged(x, y, button, dx, dy);
+    }
+
+    @Override
     public void mouseReleased(AbstractContainerScreen<?> screen, double x, double y, int button) {
+        if (screen == activeScreen && modal != null) modal.delegateMouseReleased(x, y, button, modifiers());
         if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT || pendingDrag == null) return;
         if (screen != activeScreen) {
             cancelDrag();

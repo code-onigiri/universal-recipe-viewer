@@ -80,7 +80,27 @@ final class JeiDelegateLayout<R> implements DelegateCanvas.Layout {
 
     @Override
     public boolean input(double x, double y, InputConstants.Key key, int modifiers) {
-        return drawable.getInputHandler().handleInput(x, y, new Input(key, modifiers));
+        return drawable.getInputHandler().handleInput(x, y, new Input(key, modifiers, false));
+    }
+
+    @Override
+    public boolean mousePressed(double x, double y, int button, int modifiers) {
+        return mouseInput(x, y, button, modifiers, true);
+    }
+
+    @Override
+    public void mouseReleased(double x, double y, int button, int modifiers) {
+        mouseInput(x, y, button, modifiers, false);
+    }
+
+    private boolean mouseInput(double x, double y, int button, int modifiers, boolean pressed) {
+        return drawable.getInputHandler().handleInput(x, y,
+                new Input(InputConstants.Type.MOUSE.getOrCreate(button), modifiers, pressed));
+    }
+
+    @Override
+    public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        return drawable.getInputHandler().handleMouseDragged(x, y, InputConstants.Type.MOUSE.getOrCreate(button), dx, dy);
     }
 
     @Override
@@ -151,8 +171,7 @@ final class JeiDelegateLayout<R> implements DelegateCanvas.Layout {
         @Override public void removeAll(List<Component> components) { lines.removeAll(components); }
     }
 
-    private record Input(InputConstants.Key getKey, int getModifiers) implements IJeiUserInput {
-        @Override public boolean isSimulate() { return false; }
+    private record Input(InputConstants.Key getKey, int getModifiers, boolean isSimulate) implements IJeiUserInput {
         @Override public boolean is(IJeiKeyMapping mapping) { return mapping.isActiveAndMatches(getKey); }
         @Override public boolean is(KeyMapping mapping) {
             return getKey.getType() == InputConstants.Type.MOUSE ? mapping.matchesMouse(getKey.getValue())

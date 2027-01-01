@@ -31,6 +31,14 @@ public final class NeoForgeScreenEvents {
     }
 
     @SubscribeEvent
+    public static void drag(ScreenEvent.MouseDragged.Pre event) {
+        if (ClientOverlayHooks.drag(event.getScreen(), event.getMouseX(), event.getMouseY(),
+                event.getMouseButton(), event.getDragX(), event.getDragY())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
     public static void scroll(ScreenEvent.MouseScrolled.Pre event) {
         if (ClientOverlayHooks.scroll(event.getScreen(), event.getMouseX(), event.getMouseY(), event.getScrollDeltaY())) {
             event.setCanceled(true);

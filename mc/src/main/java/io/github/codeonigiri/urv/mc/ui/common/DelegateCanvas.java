@@ -80,6 +80,35 @@ public final class DelegateCanvas {
         }
     }
 
+    public boolean mousePressed(double x, double y, int button, int modifiers) {
+        if (failed || !contains(x, y)) return false;
+        try {
+            return layout.mousePressed(x - originX, y - originY, button, modifiers);
+        } catch (Throwable error) {
+            fail(error);
+            return false;
+        }
+    }
+
+    public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (failed) return false;
+        try {
+            return layout.mouseDragged(x - originX, y - originY, button, dx, dy);
+        } catch (Throwable error) {
+            fail(error);
+            return false;
+        }
+    }
+
+    public void mouseReleased(double x, double y, int button, int modifiers) {
+        if (failed) return;
+        try {
+            layout.mouseReleased(x - originX, y - originY, button, modifiers);
+        } catch (Throwable error) {
+            fail(error);
+        }
+    }
+
     private boolean contains(double x, double y) {
         return x >= bounds.getX() && y >= bounds.getY()
                 && x < bounds.getX() + bounds.getWidth() && y < bounds.getY() + bounds.getHeight();
@@ -98,6 +127,9 @@ public final class DelegateCanvas {
         void drawOverlays(GuiGraphics graphics, int originX, int originY, int mouseX, int mouseY);
         EntryKey hovered(double x, double y);
         boolean input(double x, double y, InputConstants.Key key, int modifiers);
+        boolean mousePressed(double x, double y, int button, int modifiers);
+        boolean mouseDragged(double x, double y, int button, double dx, double dy);
+        void mouseReleased(double x, double y, int button, int modifiers);
         boolean scroll(double x, double y, double delta);
         Transfer transfer(AbstractContainerScreen<?> screen, boolean maxTransfer);
     }

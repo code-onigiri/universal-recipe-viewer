@@ -23,6 +23,7 @@ import net.minecraft.client.renderer.Rect2i;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -56,6 +57,7 @@ final class RecipeOverlayView {
     private CraftingTreePlan plan;
     private List<TreeRow> treeRows = List.of();
     private DelegateCanvas canvas;
+    private final Map<Integer, DelegateCanvas> pressedCanvases = new HashMap<>();
     private DelegateCanvas.Layout lastLayout;
     private Rect lastCanvasBounds;
 
@@ -214,6 +216,20 @@ final class RecipeOverlayView {
 
     boolean delegateInput(double x, double y, InputConstants.Key key, int modifiers) {
         return canvas != null && canvas.input(x, y, key, modifiers);
+    }
+
+    void delegateMousePressed(double x, double y, int button, int modifiers) {
+        if (canvas != null && canvas.mousePressed(x, y, button, modifiers)) pressedCanvases.put(button, canvas);
+    }
+
+    boolean delegateMouseDragged(double x, double y, int button, double dx, double dy) {
+        DelegateCanvas pressed = pressedCanvases.get(button);
+        return pressed != null && pressed.mouseDragged(x, y, button, dx, dy);
+    }
+
+    void delegateMouseReleased(double x, double y, int button, int modifiers) {
+        DelegateCanvas pressed = pressedCanvases.remove(button);
+        if (pressed != null) pressed.mouseReleased(x, y, button, modifiers);
     }
 
     boolean delegateScroll(double x, double y, double delta) {

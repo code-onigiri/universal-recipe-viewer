@@ -11,6 +11,12 @@ description = "Multi-version recipe viewer wrapper and unified API."
 [[mixins]]
 config = "universal_recipe_viewer.jei.mixins.json"
 
+[[mixins]]
+config = "universal_recipe_viewer.emi.mixins.json"
+
+[[mixins]]
+config = "universal_recipe_viewer.rei.mixins.json"
+
 [[dependencies.universal_recipe_viewer]]
 modId = "neoforge"
 type = "required"

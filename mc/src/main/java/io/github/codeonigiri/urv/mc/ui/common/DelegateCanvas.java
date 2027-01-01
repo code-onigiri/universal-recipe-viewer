@@ -1,6 +1,7 @@
 package io.github.codeonigiri.urv.mc.ui.common;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.WidgetTree;
 import net.minecraft.client.gui.GuiGraphics;
@@ -120,6 +121,7 @@ public final class DelegateCanvas {
     }
 
     public interface Layout extends WidgetTree {
+        default DeclarativeWidgetTree declarative() { return null; }
         String title();
         int width();
         int height();

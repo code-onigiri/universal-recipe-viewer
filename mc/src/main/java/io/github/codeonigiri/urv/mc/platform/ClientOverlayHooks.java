@@ -1,6 +1,6 @@
 package io.github.codeonigiri.urv.mc.platform;
 
-import io.github.codeonigiri.urv.mc.bridge.jei.JeiBridgeState;
+import io.github.codeonigiri.urv.mc.ui.common.ViewerBridgeRegistry;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerOverlay;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -56,7 +56,8 @@ public final class ClientOverlayHooks {
 
     public static boolean key(Screen screen, int key, int scanCode, int modifiers) {
         if (key == GLFW.GLFW_KEY_F8 && screen instanceof AbstractContainerScreen<?>
-                && JeiBridgeState.toggleNativeUi()) {
+                && ViewerBridgeRegistry.toggleNativeUi()) {
+            CAPTURED_BUTTONS.clear();
             UrvClientRuntime.get().getOverlay().cancelDrag();
             return true;
         }

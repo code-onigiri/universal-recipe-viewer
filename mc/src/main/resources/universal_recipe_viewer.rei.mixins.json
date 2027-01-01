@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "io.github.codeonigiri.urv.mc.bridge.rei.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "plugin": "io.github.codeonigiri.urv.mc.bridge.rei.mixin.ReiMixinPlugin",
+  "client": [
+    "ReiCoreClientMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

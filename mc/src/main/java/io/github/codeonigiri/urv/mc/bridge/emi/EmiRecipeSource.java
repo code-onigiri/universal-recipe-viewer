@@ -1,0 +1,64 @@
+package io.github.codeonigiri.urv.mc.bridge.emi;
+
+import dev.emi.emi.api.recipe.EmiRecipe;
+import dev.emi.emi.api.recipe.EmiRecipeManager;
+import dev.emi.emi.api.stack.EmiIngredient;
+import io.github.codeonigiri.urv.dedup.SandboxedRecipeSource;
+import io.github.codeonigiri.urv.ir.EntryKey;
+import io.github.codeonigiri.urv.ir.IngredientNode;
+import io.github.codeonigiri.urv.ir.RecipeRecord;
+import io.github.codeonigiri.urv.ir.SimpleIngredientNode;
+import io.github.codeonigiri.urv.spi.RecipeSourceSpi;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
+
+final class EmiRecipeSource implements RecipeSourceSpi {
+    static final Logger LOGGER = LoggerFactory.getLogger(EmiRecipeSource.class);
+
+    private final EmiIngredients ingredients;
+    private final Supplier<EmiRecipeManager> manager;
+
+    EmiRecipeSource(EmiIngredients ingredients, Supplier<EmiRecipeManager> manager) {
+        this.ingredients = ingredients;
+        this.manager = manager;
+    }
+
+    @Override
+    public Iterable<RecipeRecord> getRecipes() {
+        ingredients.clearRecipeStacks();
+        EmiRecipeManager current = manager.get();
+        if (current == null) return List.of();
+        List<RecipeRecord> records = new ArrayList<>();
+        for (EmiRecipe recipe : current.getRecipes()) {
+            var sandbox = new SandboxedRecipeSource("EMI", recipe.getClass().getName(),
+                    () -> List.of(toRecord(recipe)));
+            records.addAll(sandbox.getRecipes());
+            for (var failure : sandbox.getFailures()) {
+                LOGGER.warn("Could not import {} recipe from {}", failure.getSourceName(), failure.getContext(),
+                        failure.getException());
+            }
+        }
+        return records;
+    }
+
+    private RecipeRecord toRecord(EmiRecipe recipe) {
+        var category = recipe.getCategory();
+        var id = recipe.getId();
+        List<IngredientNode> inputs = new ArrayList<>();
+        for (EmiIngredient input : recipe.getInputs()) {
+            List<EntryKey> alternatives = ingredients.keys(input);
+            if (!alternatives.isEmpty()) inputs.add(new SimpleIngredientNode(alternatives));
+        }
+        List<EntryKey> outputs = recipe.getOutputs().stream().flatMap(output -> ingredients.keys(output).stream()).toList();
+        List<EntryKey> catalysts = recipe.getCatalysts().stream()
+                .flatMap(catalyst -> ingredients.keys(catalyst).stream()).distinct().toList();
+        var layout = new EmiDelegateLayout(recipe, ingredients, category.getName().getString());
+        String recipeId = id == null ? null : id.toString();
+        return new RecipeRecord(recipeId, category.getId().toString(), inputs, outputs, catalysts,
+                RecipeRecord.Source.EMI, layout, recipeId);
+    }
+}

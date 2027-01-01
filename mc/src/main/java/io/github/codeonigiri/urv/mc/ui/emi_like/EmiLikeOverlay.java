@@ -4,11 +4,11 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.codeonigiri.urv.index.IndexEntry;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.mc.platform.ContainerLayout;
-import io.github.codeonigiri.urv.mc.bridge.jei.JeiBridgeState;
 import io.github.codeonigiri.urv.mc.platform.PlatformStackHandle;
 import io.github.codeonigiri.urv.mc.platform.UrvClientRuntime;
-import io.github.codeonigiri.urv.mc.ui.common.ViewerOverlay;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerBridge;
+import io.github.codeonigiri.urv.mc.ui.common.ViewerBridgeRegistry;
+import io.github.codeonigiri.urv.mc.ui.common.ViewerOverlay;
 import io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.Hit;
 import io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.Rect;
 import io.github.codeonigiri.urv.state.ViewerMode;
@@ -67,7 +67,7 @@ public final class EmiLikeOverlay implements ViewerOverlay {
     private CraftingTreePlanner pinnedPlanner;
     private CraftingTreePlan pinnedPlan;
     private PendingDrag pendingDrag;
-    private ViewerBridge.GhostDrag ghostDrag;
+    private final List<ViewerBridge.GhostDrag> ghostDrags = new ArrayList<>();
 
     public EmiLikeOverlay(UrvClientRuntime runtime) {
         this.runtime = runtime;
@@ -78,7 +78,7 @@ public final class EmiLikeOverlay implements ViewerOverlay {
     public boolean isVisible(AbstractContainerScreen<?> screen) {
         Minecraft minecraft = Minecraft.getInstance();
         return minecraft.level != null && minecraft.player != null && state.getMode() == ViewerMode.EMI_LIKE
-                && !JeiBridgeState.isNativeUi();
+                && !ViewerBridgeRegistry.isNativeUi();
     }
 
     @Override
@@ -96,8 +96,8 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         if (screen instanceof RecipeUpdateListener listener && listener.getRecipeBookComponent().isVisible()) {
             leftLimit -= RECIPE_BOOK_SPACE;
         }
-        var bridge = JeiBridgeState.getBridge();
-        List<Rect2i> exclusions = bridge == null ? List.of() : bridge.exclusions(screen);
+        List<Rect2i> exclusions = new ArrayList<>();
+        for (var bridge : ViewerBridgeRegistry.active().values()) exclusions.addAll(bridge.exclusions(screen));
         int leftWidth = Math.min(PANEL_WIDTH, leftLimit - MARGIN * 2);
         int indexX = container.left() + container.width() + MARGIN;
         int indexWidth = Math.min(PANEL_WIDTH, screen.width - indexX - MARGIN);
@@ -114,17 +114,20 @@ public final class EmiLikeOverlay implements ViewerOverlay {
             searchBounds = null;
             searchBox = null;
         }
-        if (modal != null) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(0, 0, 200);
-            ui = new OverlayGraphics(graphics, mouseX, mouseY);
-            modal.render(ui, screen);
+        graphics.pose().pushPose();
+        try {
+            if (modal != null) {
+                graphics.pose().translate(0, 0, 450);
+                ui = new OverlayGraphics(graphics, mouseX, mouseY);
+                modal.render(ui, screen);
+            }
+            hits = ui.hits;
+            updateDrag(screen, mouseX, mouseY);
+            if (ghostDrags.isEmpty()) ui.tooltip();
+            else drawDrag(ui);
+        } finally {
             graphics.pose().popPose();
         }
-        hits = ui.hits;
-        updateDrag(screen, mouseX, mouseY);
-        if (ghostDrag == null || ghostDrag.areas().isEmpty()) ui.tooltip();
-        else drawDrag(ui);
     }
 
     private static Rect freePanel(int x, int width, int height, int minHeight, List<Rect2i> exclusions) {
@@ -313,7 +316,7 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         if (hit != null) {
             if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
                 if (hit.action() != null) hit.action().run();
-                else if (modal == null && JeiBridgeState.getBridge() != null
+                else if (modal == null && !ViewerBridgeRegistry.active().isEmpty()
                         && (inPanel(indexBounds, x, y) || inPanel(favoriteBounds, x, y))) {
                     cancelDrag();
                     pendingDrag = new PendingDrag(hit.key(), x, y);
@@ -345,16 +348,19 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         }
         updateDrag(screen, x, y);
         PendingDrag pending = pendingDrag;
-        ViewerBridge.GhostDrag drag = ghostDrag;
         pendingDrag = null;
-        ghostDrag = null;
-        if (drag != null) drag.finish(x, y);
-        else if (!pending.moved()) open(pending.key(), false);
+        boolean handled = false;
+        for (var drag : ghostDrags) {
+            if (handled) drag.cancel();
+            else handled = drag.finish(x, y);
+        }
+        ghostDrags.clear();
+        if (!handled && !pending.moved()) open(pending.key(), false);
     }
 
     public void cancelDrag() {
-        if (ghostDrag != null) ghostDrag.cancel();
-        ghostDrag = null;
+        ghostDrags.forEach(ViewerBridge.GhostDrag::cancel);
+        ghostDrags.clear();
         pendingDrag = null;
     }
 
@@ -362,15 +368,20 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         if (pendingDrag == null || pendingDrag.moved()) return;
         if (Math.hypot(x - pendingDrag.x(), y - pendingDrag.y()) < 4) return;
         pendingDrag = new PendingDrag(pendingDrag.key(), pendingDrag.x(), pendingDrag.y(), true);
-        var bridge = JeiBridgeState.getBridge();
-        if (bridge != null) ghostDrag = bridge.startDrag(screen, pendingDrag.key());
+        for (var bridge : ViewerBridgeRegistry.active().values()) {
+            var drag = bridge.startDrag(screen, pendingDrag.key());
+            if (drag != null) ghostDrags.add(drag);
+        }
     }
 
     private void drawDrag(OverlayGraphics ui) {
-        for (Rect2i area : ghostDrag.areas()) {
-            Rect box = new Rect(area.getX(), area.getY(), area.getWidth(), area.getHeight());
-            ui.fill(box, box.contains(ui.mouseX, ui.mouseY) ? 0x887DFF94 : 0x447DFF94);
-            ui.graphics.renderOutline(box.x(), box.y(), box.width(), box.height(), 0xFF7DFF94);
+        for (var drag : ghostDrags) {
+            drag.renderTargets(ui.graphics, ui.mouseX, ui.mouseY);
+            for (Rect2i area : drag.areas()) {
+                Rect box = new Rect(area.getX(), area.getY(), area.getWidth(), area.getHeight());
+                ui.fill(box, box.contains(ui.mouseX, ui.mouseY) ? 0x887DFF94 : 0x447DFF94);
+                ui.graphics.renderOutline(box.x(), box.y(), box.width(), box.height(), 0xFF7DFF94);
+            }
         }
         ui.graphics.pose().pushPose();
         try {

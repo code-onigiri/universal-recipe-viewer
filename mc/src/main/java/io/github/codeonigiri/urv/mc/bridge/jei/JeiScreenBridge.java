@@ -39,11 +39,15 @@ final class JeiScreenBridge implements ViewerBridge {
     }
 
     @Override
-    public void drawIngredient(GuiGraphics graphics, EntryKey key, int x, int y) {
+    public boolean drawIngredient(GuiGraphics graphics, EntryKey key, int x, int y) {
         try {
-            ingredients.find(key).ifPresent(typed -> drawTyped(graphics, typed, x, y));
+            var typed = ingredients.find(key).orElse(null);
+            if (typed == null) return false;
+            drawTyped(graphics, typed, x, y);
+            return true;
         } catch (Throwable error) {
             JeiRecipeSource.LOGGER.warn("Could not draw JEI ingredient {}", key, error);
+            return false;
         }
     }
 
@@ -84,14 +88,14 @@ final class JeiScreenBridge implements ViewerBridge {
             @Override public List<Rect2i> areas() { return targets.stream().map(DropTarget::area).toList(); }
 
             @Override
-            public void finish(double x, double y) {
+            public boolean finish(double x, double y) {
                 try {
                     for (DropTarget target : targets) {
                         Rect2i area = target.area();
                         if (x >= area.getX() && y >= area.getY()
                                 && x < area.getX() + area.getWidth() && y < area.getY() + area.getHeight()) {
                             target.drop().run();
-                            break;
+                            return true;
                         }
                     }
                 } catch (Throwable error) {
@@ -99,6 +103,7 @@ final class JeiScreenBridge implements ViewerBridge {
                 } finally {
                     cancel();
                 }
+                return false;
             }
 
             @Override

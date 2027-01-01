@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.ACCENT;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.MUTED;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.TEXT;
 
@@ -22,7 +21,7 @@ final class RecipeDetails {
 
     static List<List<Row>> sections(OverlayGraphics ui, RecipeRecord recipe) {
         String id = recipe.getRecipeId();
-        var overview = List.of(new Row("Recipe", ACCENT), new Row(id == null ? "Unnamed recipe" : id, TEXT),
+        var overview = List.of(new Row("Recipe", TEXT), new Row(id == null ? "Unnamed recipe" : id, TEXT),
                 new Row("Category: " + recipe.getCategoryId(), TEXT), new Row("Source: " + recipe.getSource(), MUTED));
         var inputs = new ArrayList<Row>();
         for (var input : recipe.getInputs()) {
@@ -56,7 +55,7 @@ final class RecipeDetails {
 
     private static List<Row> section(String heading, List<Row> values) {
         var rows = new ArrayList<Row>();
-        rows.add(new Row(heading, ACCENT));
+        rows.add(new Row(heading, TEXT));
         if (values.isEmpty()) rows.add(new Row("None", MUTED));
         else rows.addAll(values);
         return rows;

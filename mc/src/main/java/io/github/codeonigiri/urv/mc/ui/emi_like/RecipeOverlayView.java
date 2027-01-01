@@ -36,9 +36,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.ACCENT;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.BACKDROP;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.MUTED;
-import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.PANEL_EDGE;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.RECESS;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.TEXT;
 
 final class RecipeOverlayView {
@@ -94,7 +94,7 @@ final class RecipeOverlayView {
                 ? widgets : null;
         int layoutWidth = layout != null ? layout.width() : nativeLayout != null ? nativeLayout.getWidth() : 0;
         int layoutHeight = layout != null ? layout.height() : nativeLayout != null ? nativeLayout.getHeight() : 0;
-        ui.fill(new Rect(0, 0, width, height), 0x950E0917);
+        ui.fill(new Rect(0, 0, width, height), BACKDROP);
         int panelWidth = Math.min(width - 12, Math.max(264, layoutWidth + 22));
         Map<String, String> titles = new LinkedHashMap<>();
         int minTabWidth = 62;
@@ -109,8 +109,7 @@ final class RecipeOverlayView {
                 Math.max(204, layoutHeight + tabsHeight + 84));
         Rect box = new Rect((width - panelWidth) / 2, (height - panelHeight) / 2, panelWidth, panelHeight);
         ui.panel(box);
-        ui.fill(new Rect(box.x() + 1, box.y() + 1, box.width() - 2, 2), ACCENT);
-        ui.slot(box.x() + 7, box.y() + 8, target(), PANEL_EDGE);
+        ui.slot(box.x() + 7, box.y() + 8, target());
         ui.text((visit.isUses() ? "Uses: " : "Recipes: ") + ui.name(target()),
                 box.x() + 31, box.y() + 13, box.width() - 100, TEXT);
         ui.button(new Rect(box.x() + box.width() - 66, box.y() + 9, 16, 16), "<", false, back);
@@ -125,7 +124,7 @@ final class RecipeOverlayView {
         for (var entry : titles.entrySet()) {
             String id = entry.getKey();
             Rect tabBox = new Rect(x + tab % columns * tabWidth, y + tab / columns * 18, tabWidth - 2, 16);
-            ui.button(tabBox, entry.getValue(), !tree && id.equals(category), () -> {
+            ui.tab(tabBox, entry.getValue(), !tree && id.equals(category), () -> {
                 category = id;
                 recipe = 0;
                 tree = false;
@@ -133,7 +132,7 @@ final class RecipeOverlayView {
             tab++;
         }
         Rect treeTab = new Rect(x + tab % columns * tabWidth, y + tab / columns * 18, tabWidth - 2, 16);
-        ui.button(treeTab, "Tree", tree, () -> {
+        ui.tab(treeTab, "Tree", tree, () -> {
             tree = true;
             rebuildTree();
         });
@@ -257,13 +256,8 @@ final class RecipeOverlayView {
             if (widget instanceof SlotWidget slot) {
                 List<EntryKey> alternatives = slot.getAlternatives();
                 EntryKey key = alternatives.isEmpty() ? null : alternatives.get((int) (ticks / 30 % alternatives.size()));
-                int color = switch (slot.getRole()) {
-                    case INPUT -> PANEL_EDGE;
-                    case OUTPUT -> ACCENT;
-                    case CATALYST -> 0xFF637989;
-                };
                 String chance = slot.getRole() == SlotWidget.Role.OUTPUT ? OutputChance.label(key, outputs) : null;
-                ui.slot(wx, wy, key, color, chance);
+                ui.slot(wx, wy, key, chance);
             } else if (widget instanceof ArrowWidget arrow) {
                 drawArrow(ui, wx, wy, arrow.getDurationTicks(), ticks);
             } else if (widget instanceof LabelWidget label) {
@@ -303,11 +297,11 @@ final class RecipeOverlayView {
     }
 
     private static void drawArrow(OverlayGraphics ui, int x, int y, int duration, long ticks) {
-        ui.fill(new Rect(x, y + 7, 20, 3), PANEL_EDGE);
+        ui.fill(new Rect(x, y + 7, 20, 3), RECESS);
         int progress = duration > 0 ? (int) (20 * (ticks % duration) / duration) : 20;
-        if (progress > 0) ui.fill(new Rect(x, y + 7, progress, 3), ACCENT);
+        if (progress > 0) ui.fill(new Rect(x, y + 7, progress, 3), TEXT);
         for (int row = -5; row <= 5; row++) {
-            ui.fill(new Rect(x + 18, y + 8 + row, 6 - Math.abs(row), 1), ACCENT);
+            ui.fill(new Rect(x + 18, y + 8 + row, 6 - Math.abs(row), 1), TEXT);
         }
     }
 
@@ -330,22 +324,24 @@ final class RecipeOverlayView {
             if (pinned) state.unpinTree();
             else state.pinTree(target(), batch);
         });
+        Rect list = new Rect(x, y + 19, width, bottom - y - 32);
+        ui.recessed(list);
         if (plan == null) {
-            ui.text("Batch is too large to calculate.", x + 2, y + 23, width - 4, MUTED);
+            ui.text("Batch is too large to calculate.", x + 4, y + 23, width - 8, TEXT);
             return;
         }
-        int rowsY = y + 20;
-        visibleTreeRows = Math.max(0, (bottom - rowsY - 13) / 19);
+        int rowsY = list.y() + 2;
+        visibleTreeRows = Math.max(0, (list.height() - 2) / 19);
         treeScroll = Math.min(treeScroll, Math.max(0, treeRows.size() - visibleTreeRows));
         for (int line = 0; line < visibleTreeRows && treeScroll + line < treeRows.size(); line++) {
             TreeRow row = treeRows.get(treeScroll + line);
             int lineY = rowsY + line * 19;
-            int indent = Math.min(row.depth(), 8) * 8;
+            int indent = 3 + Math.min(row.depth(), 8) * 8;
             if (row.key() == null) {
-                ui.text(row.label(), x + 2, lineY + 5, width - 4, ACCENT);
+                ui.text(row.label(), x + 4, lineY + 5, width - 8, TEXT);
                 continue;
             }
-            ui.slot(x + indent, lineY, row.key(), PANEL_EDGE);
+            ui.slot(x + indent, lineY, row.key());
             ui.text(row.amount() + "× " + ui.name(row.key()) + row.label(),
                     x + indent + 21, lineY + 5, width - indent - 23, row.color());
         }
@@ -368,7 +364,7 @@ final class RecipeOverlayView {
             NodeDepth current = remaining.pop();
             CraftingTreeNode node = current.node();
             String suffix = node.isCycleDetected() ? " (cycle)" : node.getRecipe() == null ? " (raw)" : "";
-            int color = node.isCycleDetected() ? 0xFFFF9A9A : TEXT;
+            int color = node.isCycleDetected() ? 0xFFB02020 : TEXT;
             rows.add(new TreeRow(node.getTarget(), node.getNeededAmount(), current.depth(), suffix, color));
             List<CraftingTreeNode> children = node.getChildren();
             for (int i = children.size() - 1; i >= 0; i--) {
@@ -382,7 +378,7 @@ final class RecipeOverlayView {
 
     private static void addSummary(List<TreeRow> rows, String heading, Map<EntryKey, Long> items) {
         if (items.isEmpty()) return;
-        rows.add(new TreeRow(null, 0, 0, heading, ACCENT));
+        rows.add(new TreeRow(null, 0, 0, heading, TEXT));
         items.forEach((key, amount) -> rows.add(new TreeRow(key, amount, 0, "", TEXT)));
     }
 

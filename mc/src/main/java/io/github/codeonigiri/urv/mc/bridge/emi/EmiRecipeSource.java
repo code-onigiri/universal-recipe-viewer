@@ -54,11 +54,19 @@ final class EmiRecipeSource implements RecipeSourceSpi {
             if (!alternatives.isEmpty()) inputs.add(new SimpleIngredientNode(alternatives));
         }
         List<EntryKey> outputs = recipe.getOutputs().stream().flatMap(output -> ingredients.keys(output).stream()).toList();
+        if (!recipe.supportsRecipeTree()) {
+            outputs = outputs.stream().map(EmiRecipeSource::displayOnly).toList();
+        }
         List<EntryKey> catalysts = recipe.getCatalysts().stream()
                 .flatMap(catalyst -> ingredients.keys(catalyst).stream()).distinct().toList();
         var layout = new EmiDelegateLayout(recipe, ingredients, category.getName().getString());
         String recipeId = id == null ? null : id.toString();
         return new RecipeRecord(recipeId, category.getId().toString(), inputs, outputs, catalysts,
                 RecipeRecord.Source.EMI, layout, recipeId);
+    }
+
+    private static EntryKey displayOnly(EntryKey output) {
+        return output.getChance() < 1 ? output : new EntryKey(output.getType(), output.getId(),
+                output.getCanonicalTagHash(), output.getAmount(), 0);
     }
 }

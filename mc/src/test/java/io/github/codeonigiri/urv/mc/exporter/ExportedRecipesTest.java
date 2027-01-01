@@ -70,7 +70,8 @@ class ExportedRecipesTest {
         assertEquals("universal_recipe_viewer:exported/crafting", category.id().toString());
         assertEquals("Custom Title", category.definition().getTitle());
         assertEquals(List.of(table, anvil), category.catalysts());
-        assertEquals(List.of(recipe), category.recipes());
+        assertEquals(List.of(recipe.getRecipeId()), category.recipes().stream().map(RecipeRecord::getRecipeId).toList());
+        assertEquals(List.of(anvil, table), category.recipes().get(0).getCatalysts());
         var layout = (DeclarativeWidgetTree) recipe.getLayout();
         assertSame(layout, ExportedRecipes.layout(recipe));
         assertEquals(layout.getWidth(), category.width());

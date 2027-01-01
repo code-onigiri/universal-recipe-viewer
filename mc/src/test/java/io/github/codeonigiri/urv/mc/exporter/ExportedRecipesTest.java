@@ -3,10 +3,12 @@ package io.github.codeonigiri.urv.mc.exporter;
 import io.github.codeonigiri.urv.api.UniversalRecipePlugin;
 import io.github.codeonigiri.urv.api.declarative.CategoryDefinition;
 import io.github.codeonigiri.urv.api.declarative.CategoryRegistrar;
+import io.github.codeonigiri.urv.api.declarative.LayoutBuilder;
 import io.github.codeonigiri.urv.api.declarative.RecipeBuilder;
 import io.github.codeonigiri.urv.api.declarative.RecipeRegistrar;
 import io.github.codeonigiri.urv.api.declarative.UniversalPluginRegistry;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree;
+import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.SlotWidget.Role;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ExportedRecipesTest {
     private static final ClassLoader NO_SERVICES = new ClassLoader(null) {};
+
+    @Test
+    void registersOnlyIngredientsOmittedFromTheirJeiLayoutRole() {
+        EntryKey iron = EntryKey.item("minecraft:iron_ingot", 1);
+        EntryKey gold = EntryKey.item("minecraft:gold_ingot", 1);
+        EntryKey diamond = EntryKey.item("minecraft:diamond", 1);
+        EntryKey furnace = EntryKey.item("minecraft:furnace", 1);
+        var recipe = RecipeBuilder.builder("test:recipe", "test:category")
+                .input(iron).input(gold).output(diamond).catalyst(furnace).catalyst(furnace)
+                .layout(LayoutBuilder.builder(80, 30)
+                        .slot(0, 0, Role.INPUT, iron.withAmount(2))
+                        .slot(20, 0, Role.OUTPUT, gold))
+                .build();
+        var exported = new ExportedJeiRecipe(recipe);
+        assertEquals(List.of(gold), exported.invisibleIngredients(Role.INPUT));
+        assertEquals(List.of(diamond), exported.invisibleIngredients(Role.OUTPUT));
+        assertEquals(List.of(furnace), exported.invisibleIngredients(Role.CATALYST));
+
+        var complete = new ExportedJeiRecipe(RecipeBuilder.builder("test:complete", "test:category")
+                .input(iron).output(diamond).build());
+        for (var role : Role.values()) assertTrue(complete.invisibleIngredients(role).isEmpty());
+    }
 
     @Test
     void groupsEquivalentCategoriesAndKeepsTitlesCatalystsAndLayout() {

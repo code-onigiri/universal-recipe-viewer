@@ -3,7 +3,9 @@ package io.github.codeonigiri.urv.mc.exporter;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.ArrowWidget;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.LabelWidget;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.SlotWidget;
+import io.github.codeonigiri.urv.ir.EntryKey;
 import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.gui.builder.IIngredientAcceptor;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
@@ -51,22 +53,33 @@ public final class ExportedJeiCategory implements IRecipeCategory<ExportedJeiRec
     public void setRecipe(IRecipeLayoutBuilder builder, ExportedJeiRecipe recipe, IFocusGroup focuses) {
         for (var widget : recipe.layout().getWidgets()) {
             if (!(widget instanceof SlotWidget slot)) continue;
-            var role = switch (slot.getRole()) {
-                case INPUT -> RecipeIngredientRole.INPUT;
-                case OUTPUT -> RecipeIngredientRole.OUTPUT;
-                case CATALYST -> RecipeIngredientRole.CATALYST;
-            };
-            var target = builder.addSlot(role, slot.getX() + 1, slot.getY() + 1)
+            var target = builder.addSlot(jeiRole(slot.getRole()), slot.getX() + 1, slot.getY() + 1)
                     .setBackground(gui.getSlotDrawable(), -1, -1);
-            for (var entry : slot.getAlternatives()) {
-                var stack = ExportedRecipes.item(entry);
-                if (!stack.isEmpty()) {
-                    target.addItemStack(stack);
-                } else {
-                    var fluid = ExportedRecipes.fluid(entry);
-                    if (fluid != null) target.addFluidStack(fluid, entry.getAmount());
-                }
-            }
+            for (var entry : slot.getAlternatives()) addIngredient(target, entry);
+        }
+        for (var role : SlotWidget.Role.values()) {
+            var missing = recipe.invisibleIngredients(role);
+            if (missing.isEmpty()) continue;
+            var target = builder.addInvisibleIngredients(jeiRole(role));
+            for (var entry : missing) addIngredient(target, entry);
+        }
+    }
+
+    private static RecipeIngredientRole jeiRole(SlotWidget.Role role) {
+        return switch (role) {
+            case INPUT -> RecipeIngredientRole.INPUT;
+            case OUTPUT -> RecipeIngredientRole.OUTPUT;
+            case CATALYST -> RecipeIngredientRole.CATALYST;
+        };
+    }
+
+    private static void addIngredient(IIngredientAcceptor<?> target, EntryKey entry) {
+        var stack = ExportedRecipes.item(entry);
+        if (!stack.isEmpty()) {
+            target.addItemStack(stack);
+        } else {
+            var fluid = ExportedRecipes.fluid(entry);
+            if (fluid != null) target.addFluidStack(fluid, entry.getAmount());
         }
     }
 

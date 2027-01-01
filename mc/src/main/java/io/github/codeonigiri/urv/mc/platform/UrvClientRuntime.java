@@ -118,9 +118,6 @@ public final class UrvClientRuntime {
     }
 
     private static IndexEntry mergeIndexEntries(IndexEntry base, IndexEntry preferred) {
-        var aliases = new ArrayList<>(base.getAliases());
-        aliases.addAll(preferred.getAliases());
-        return new IndexEntry(preferred.getKey(), preferred.getDisplayName(), preferred.getModId(), preferred.getModName(),
-                preferred.getTags(), preferred.getTooltipLines(), aliases);
+        return base.withPreferredMetadata(preferred);
     }
 }

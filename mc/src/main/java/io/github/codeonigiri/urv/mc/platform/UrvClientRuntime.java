@@ -67,18 +67,21 @@ public final class UrvClientRuntime {
         boolean recipesChanged = newWorld || !latest.equals(recipeSnapshot);
         if (recipesChanged || bridgeChanged || itemMetadataChanged && currentBridge != null) {
             List<RecipeRecord> records = new ArrayList<>();
-            var bridgedIds = new HashSet<String>();
+            var vanillaRecords = collector.collectRecipes(level, latest);
             if (currentBridge != null) {
+                Map<String, RecipeRecord> vanillaById = new LinkedHashMap<>();
+                for (RecipeRecord record : vanillaRecords) vanillaById.put(record.getRecipeId(), record);
+                var bridgedIds = new HashSet<String>();
                 for (RecipeRecord record : currentBridge.getRecipes()) {
+                    String id = record.getRecipeId();
+                    RecipeRecord vanilla = id == null ? null : vanillaById.get(id);
+                    if (vanilla != null) record = mergeRecipeOutputs(record, vanilla);
                     records.add(record);
-                    if (record.getRecipeId() != null && !record.getOutputs().isEmpty()) {
-                        bridgedIds.add(record.getRecipeId());
-                    }
+                    if (id != null && !record.getOutputs().isEmpty()) bridgedIds.add(id);
                 }
+                vanillaRecords.removeIf(record -> bridgedIds.contains(record.getRecipeId()));
             }
-            var vanilla = new LinkedHashMap<>(latest);
-            vanilla.keySet().removeAll(bridgedIds);
-            records.addAll(collector.collectRecipes(level, vanilla));
+            records.addAll(vanillaRecords);
             recipes = new RecipeIndex(records);
             planner = new CraftingTreePlanner(recipes, state);
             recipeSnapshot = latest;
@@ -97,6 +100,18 @@ public final class UrvClientRuntime {
         }
         world = level;
         bridge = currentBridge;
+    }
+
+    private static RecipeRecord mergeRecipeOutputs(RecipeRecord jei, RecipeRecord vanilla) {
+        var outputs = new ArrayList<>(jei.getOutputs());
+        var existing = new HashSet<EntryKey>();
+        for (EntryKey output : outputs) existing.add(output.identityKey());
+        for (EntryKey output : vanilla.getOutputs()) {
+            if (existing.add(output.identityKey())) outputs.add(output);
+        }
+        if (outputs.size() == jei.getOutputs().size()) return jei;
+        return new RecipeRecord(jei.getRecipeId(), jei.getCategoryId(), jei.getInputs(), outputs,
+                jei.getCatalysts(), jei.getSource(), jei.getLayout(), jei.getTransferKey());
     }
 
     private static IndexEntry mergeIndexEntries(IndexEntry vanilla, IndexEntry jei) {

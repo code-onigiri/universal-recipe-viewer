@@ -62,8 +62,6 @@ final class EmiIngredients {
         for (EmiStack stack : EmiApi.getIndexStacks()) {
             try {
                 if (stack.isEmpty()) continue;
-                var item = stack.getItemStack();
-                if (!item.isEmpty()) continue;
                 EntryKey key = key(stack, stack.getAmount(), stack.getChance());
                 String mod = stack.getId().getNamespace();
                 entries.add(new IndexEntry(key, stack.getName().getString(), mod, mod, List.of(),

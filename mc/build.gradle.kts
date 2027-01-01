@@ -5,6 +5,8 @@ plugins {
 val minecraftVersion = stonecutter.current.version
 val loader = property("loom.platform").toString()
 val loaderVersion = property("loader_version").toString()
+val jeiVersion = property("jei_version").toString()
+val withJeiRuntime = providers.gradleProperty("withJeiRuntime").map(String::toBoolean).orElse(false)
 val javaRelease = if (minecraftVersion == "1.20.1") 17 else 21
 
 stonecutter {
@@ -36,6 +38,16 @@ repositories {
     maven("https://maven.fabricmc.net/")
     maven("https://maven.minecraftforge.net/")
     maven("https://maven.neoforged.net/releases/")
+    exclusiveContent {
+        forRepository { maven("https://maven.blamejared.com/") }
+        filter { includeGroup("mezz.jei") }
+    }
+}
+
+if (loader == "forge") {
+    loom.forge {
+        mixinConfigs.add("universal_recipe_viewer.jei.mixins.json")
+    }
 }
 
 val bundledLibraries by configurations.creating {
@@ -57,9 +69,23 @@ dependencies {
     }
     bundledLibraries(project(":core"))
     bundledLibraries(project(":api"))
+    val commonJeiApi = if (loader == "fabric") "common-api-intermediary" else "common-api"
+    modCompileOnly("mezz.jei:jei-$minecraftVersion-$commonJeiApi:$jeiVersion")
+    modCompileOnly("mezz.jei:jei-$minecraftVersion-$loader-api:$jeiVersion")
+    if (withJeiRuntime.get()) {
+        modLocalRuntime("mezz.jei:jei-$minecraftVersion-$loader:$jeiVersion") {
+            isTransitive = false
+        }
+        if (loader == "fabric") {
+            modLocalRuntime("net.fabricmc.fabric-api:fabric-api:${property("fabric_api_version")}")
+        }
+    }
 }
 
 tasks.jar {
+    if (loader == "forge") {
+        manifest.attributes("MixinConfigs" to "universal_recipe_viewer.jei.mixins.json")
+    }
     dependsOn(bundledLibraries)
     from({ bundledLibraries.map { zipTree(it) } }) {
         include("io/github/codeonigiri/urv/**")

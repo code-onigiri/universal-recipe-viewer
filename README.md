@@ -17,6 +17,11 @@ Left-click an item or hover and press **R** for recipes. Right-click or press
 back in recipe history. Open the **Tree** tab to adjust the batch size and pin
 the plan beside your inventory.
 
+When JEI is installed, its recipes and ingredients appear in the viewer.
+Press **F8** on a container screen to switch between URV and native JEI.
+Use **+** to transfer a supported recipe (**Shift** for as many as possible),
+or drag an ingredient from the index or favorites onto a highlighted ghost slot.
+
 ## Modules
 
 - `core/`: loader-independent recipe model, indexes, crafting planner, and viewer state (Java 8).
@@ -45,3 +50,6 @@ Run Gradle with JDK 21 and install a JDK 17 that Gradle can detect for the
 
 The mod JARs are under `mc/versions/<target>/build/libs/`. To build and check
 all modules in one command, run `./gradlew build`.
+
+JEI is optional and is not bundled in the mod JARs. For a development client
+with JEI installed, run `./gradlew :mc:1.21.1-fabric:runClient -PwithJeiRuntime=true`.

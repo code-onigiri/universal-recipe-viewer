@@ -1,5 +1,6 @@
 package io.github.codeonigiri.urv.mc.ui.emi_like;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import io.github.codeonigiri.urv.index.RecipeIndex;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.ArrowWidget;
@@ -9,15 +10,20 @@ import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.Widget;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
 import io.github.codeonigiri.urv.mc.platform.UrvClientRuntime;
+import io.github.codeonigiri.urv.mc.ui.common.DelegateCanvas;
 import io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.Rect;
 import io.github.codeonigiri.urv.state.ViewerState;
 import io.github.codeonigiri.urv.state.ViewerState.RecipeVisit;
 import io.github.codeonigiri.urv.tree.CraftingTreeNode;
 import io.github.codeonigiri.urv.tree.CraftingTreePlan;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.Rect2i;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -50,6 +56,10 @@ final class RecipeOverlayView {
     private int visibleTreeRows;
     private CraftingTreePlan plan;
     private List<TreeRow> treeRows = List.of();
+    private DelegateCanvas canvas;
+    private final Map<Integer, DelegateCanvas> pressedCanvases = new HashMap<>();
+    private DelegateCanvas.Layout lastLayout;
+    private Rect lastCanvasBounds;
 
     RecipeOverlayView(UrvClientRuntime runtime, RecipeVisit visit, boolean tree,
                       Runnable close, Runnable back, Runnable forward) {
@@ -67,11 +77,19 @@ final class RecipeOverlayView {
         return visit.getTarget();
     }
 
-    void render(OverlayGraphics ui, int width, int height) {
+    void render(OverlayGraphics ui, AbstractContainerScreen<?> screen) {
         syncRecipes();
+        int width = screen.width;
+        int height = screen.height;
+        RecipeRecord selected = tree || category == null ? null : categories.get(category).get(recipe);
+        DelegateCanvas.Layout layout = selected != null && selected.getLayout() instanceof DelegateCanvas.Layout delegate
+                ? delegate : null;
         ui.fill(new Rect(0, 0, width, height), 0x950E0917);
-        int panelWidth = Math.min(width - 12, 264);
-        int panelHeight = Math.min(height - 12, 204);
+        int panelWidth = Math.min(width - 12, Math.max(264, layout == null ? 0 : layout.width() + 22));
+        int columns = Math.max(1, (panelWidth - 14) / 62);
+        int tabsHeight = (categories.size() / columns + 1) * 18;
+        int panelHeight = Math.min(height - 12,
+                Math.max(204, layout == null ? 0 : layout.height() + tabsHeight + 84));
         Rect box = new Rect((width - panelWidth) / 2, (height - panelHeight) / 2, panelWidth, panelHeight);
         ui.panel(box);
         ui.fill(new Rect(box.x() + 1, box.y() + 1, box.width() - 2, 2), ACCENT);
@@ -85,12 +103,13 @@ final class RecipeOverlayView {
         int x = box.x() + 7;
         int y = box.y() + 31;
         int contentWidth = box.width() - 14;
-        int columns = Math.max(1, contentWidth / 62);
         int tabWidth = contentWidth / columns;
         int tab = 0;
         for (String id : categories.keySet()) {
             Rect tabBox = new Rect(x + tab % columns * tabWidth, y + tab / columns * 18, tabWidth - 2, 16);
-            ui.button(tabBox, CATEGORIES.getOrDefault(id, id), !tree && id.equals(category), () -> {
+            String title = categories.get(id).get(0).getLayout() instanceof DelegateCanvas.Layout delegate
+                    ? delegate.title() : CATEGORIES.getOrDefault(id, id);
+            ui.button(tabBox, title, !tree && id.equals(category), () -> {
                 category = id;
                 recipe = 0;
                 tree = false;
@@ -104,8 +123,9 @@ final class RecipeOverlayView {
         });
         int bodyY = y + (tab / columns + 1) * 18 + 4;
         int bottom = box.y() + box.height() - 7;
+        if (layout == null) canvas = null;
         if (tree) renderTree(ui, x, bodyY, contentWidth, bottom);
-        else renderRecipe(ui, x, bodyY, contentWidth, bottom);
+        else renderRecipe(ui, screen, x, bodyY, contentWidth, bottom);
     }
 
     private void syncRecipes() {
@@ -128,7 +148,7 @@ final class RecipeOverlayView {
         if (tree) rebuildTree();
     }
 
-    private void renderRecipe(OverlayGraphics ui, int x, int y, int width, int bottom) {
+    private void renderRecipe(OverlayGraphics ui, AbstractContainerScreen<?> screen, int x, int y, int width, int bottom) {
         if (category == null) {
             ui.center(visit.isUses() ? "No known uses" : "No known recipes",
                     new Rect(x, y, width, Math.max(0, bottom - y)), MUTED);
@@ -136,7 +156,27 @@ final class RecipeOverlayView {
         }
         List<RecipeRecord> records = categories.get(category);
         RecipeRecord record = records.get(recipe);
-        if (record.getLayout() instanceof DeclarativeWidgetTree layout) {
+        if (record.getLayout() instanceof DelegateCanvas.Layout layout) {
+            var bounds = new Rect(x, y, width, Math.max(0, bottom - y - 34));
+            if (canvas == null || layout != lastLayout || !bounds.equals(lastCanvasBounds)) {
+                canvas = new DelegateCanvas(layout, new Rect2i(bounds.x(), bounds.y(), bounds.width(), bounds.height()));
+                lastLayout = layout;
+                lastCanvasBounds = bounds;
+            }
+            canvas.render(ui.graphics, ui.mouseX, ui.mouseY);
+            boolean max = Screen.hasShiftDown();
+            var transfer = layout.transfer(screen, max);
+            if (transfer != null) {
+                Rect transferBox = new Rect(x, bottom - 32, 15, 15);
+                ui.button(transferBox, "+", false, transfer.allowed(), () -> {
+                    var current = layout.transfer(screen, Screen.hasShiftDown());
+                    if (current != null && current.allowed() && current.apply().getAsBoolean()) {
+                        close.run();
+                    }
+                });
+                if (transferBox.contains(ui.mouseX, ui.mouseY)) ui.tooltip(transfer.tooltip());
+            }
+        } else if (record.getLayout() instanceof DeclarativeWidgetTree layout) {
             int left = x + (width - layout.getWidth()) / 2;
             int top = y + Math.max(0, (bottom - y - 34 - layout.getHeight()) / 2);
             long ticks = System.currentTimeMillis() / 50;
@@ -168,6 +208,32 @@ final class RecipeOverlayView {
         ui.button(new Rect(x, bottom - 14, 20, 14), "<", false, () -> moveRecipe(-1));
         ui.center((recipe + 1) + " / " + records.size(), new Rect(x + 22, bottom - 14, width - 44, 14), MUTED);
         ui.button(new Rect(x + width - 20, bottom - 14, 20, 14), ">", false, () -> moveRecipe(1));
+    }
+
+    EntryKey hovered(double x, double y) {
+        return canvas == null ? null : canvas.hovered(x, y);
+    }
+
+    boolean delegateInput(double x, double y, InputConstants.Key key, int modifiers) {
+        return canvas != null && canvas.input(x, y, key, modifiers);
+    }
+
+    void delegateMousePressed(double x, double y, int button, int modifiers) {
+        if (canvas != null && canvas.mousePressed(x, y, button, modifiers)) pressedCanvases.put(button, canvas);
+    }
+
+    boolean delegateMouseDragged(double x, double y, int button, double dx, double dy) {
+        DelegateCanvas pressed = pressedCanvases.get(button);
+        return pressed != null && pressed.mouseDragged(x, y, button, dx, dy);
+    }
+
+    void delegateMouseReleased(double x, double y, int button, int modifiers) {
+        DelegateCanvas pressed = pressedCanvases.remove(button);
+        if (pressed != null) pressed.mouseReleased(x, y, button, modifiers);
+    }
+
+    boolean delegateScroll(double x, double y, double delta) {
+        return canvas != null && canvas.scroll(x, y, delta);
     }
 
     private static void drawArrow(OverlayGraphics ui, int x, int y, int duration, long ticks) {

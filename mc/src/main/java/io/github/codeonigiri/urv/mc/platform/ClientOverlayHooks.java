@@ -1,9 +1,11 @@
 package io.github.codeonigiri.urv.mc.platform;
 
+import io.github.codeonigiri.urv.mc.bridge.jei.JeiBridgeState;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerOverlay;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -28,8 +30,24 @@ public final class ClientOverlayHooks {
         return handled;
     }
 
-    public static boolean release(Screen screen, int button) {
-        return CAPTURED_BUTTONS.remove(button) && screen instanceof AbstractContainerScreen<?>;
+    public static boolean release(Screen screen, double x, double y, int button) {
+        if (!CAPTURED_BUTTONS.remove(button)) return false;
+        var overlay = UrvClientRuntime.get().getOverlay();
+        if (screen instanceof AbstractContainerScreen<?> container) {
+            overlay.mouseReleased(container, x, y, button);
+            return true;
+        }
+        overlay.cancelDrag();
+        return false;
+    }
+
+    public static boolean drag(Screen screen, double x, double y, int button, double dx, double dy) {
+        return CAPTURED_BUTTONS.contains(button)
+                && dispatch(screen, (overlay, container) -> overlay.mouseDragged(container, x, y, button, dx, dy));
+    }
+
+    public static void dragCapturedButtons(Screen screen, double x, double y, double dx, double dy) {
+        for (int button : CAPTURED_BUTTONS) drag(screen, x, y, button, dx, dy);
     }
 
     public static boolean scroll(Screen screen, double x, double y, double delta) {
@@ -37,6 +55,11 @@ public final class ClientOverlayHooks {
     }
 
     public static boolean key(Screen screen, int key, int scanCode, int modifiers) {
+        if (key == GLFW.GLFW_KEY_F8 && screen instanceof AbstractContainerScreen<?>
+                && JeiBridgeState.toggleNativeUi()) {
+            UrvClientRuntime.get().getOverlay().cancelDrag();
+            return true;
+        }
         return dispatch(screen, (overlay, container) -> overlay.keyPressed(container, key, scanCode, modifiers));
     }
 

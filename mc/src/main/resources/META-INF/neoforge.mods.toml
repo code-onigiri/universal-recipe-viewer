@@ -8,6 +8,9 @@ version = "${modVersion}"
 displayName = "Universal Recipe Viewer"
 description = "Multi-version recipe viewer wrapper and unified API."
 
+[[mixins]]
+config = "universal_recipe_viewer.jei.mixins.json"
+
 [[dependencies.universal_recipe_viewer]]
 modId = "neoforge"
 type = "required"

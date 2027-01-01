@@ -1,11 +1,14 @@
 package io.github.codeonigiri.urv.mc.ui.emi_like;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import io.github.codeonigiri.urv.index.IndexEntry;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.mc.platform.ContainerLayout;
+import io.github.codeonigiri.urv.mc.bridge.jei.JeiBridgeState;
 import io.github.codeonigiri.urv.mc.platform.PlatformStackHandle;
 import io.github.codeonigiri.urv.mc.platform.UrvClientRuntime;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerOverlay;
+import io.github.codeonigiri.urv.mc.ui.common.ViewerBridge;
 import io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.Hit;
 import io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.Rect;
 import io.github.codeonigiri.urv.state.ViewerMode;
@@ -16,12 +19,15 @@ import io.github.codeonigiri.urv.tree.CraftingTreePlanner;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -60,6 +66,8 @@ public final class EmiLikeOverlay implements ViewerOverlay {
     private long pinnedRecipeRevision;
     private CraftingTreePlanner pinnedPlanner;
     private CraftingTreePlan pinnedPlan;
+    private PendingDrag pendingDrag;
+    private ViewerBridge.GhostDrag ghostDrag;
 
     public EmiLikeOverlay(UrvClientRuntime runtime) {
         this.runtime = runtime;
@@ -69,12 +77,14 @@ public final class EmiLikeOverlay implements ViewerOverlay {
     @Override
     public boolean isVisible(AbstractContainerScreen<?> screen) {
         Minecraft minecraft = Minecraft.getInstance();
-        return minecraft.level != null && minecraft.player != null && state.getMode() == ViewerMode.EMI_LIKE;
+        return minecraft.level != null && minecraft.player != null && state.getMode() == ViewerMode.EMI_LIKE
+                && !JeiBridgeState.isNativeUi();
     }
 
     @Override
     public void render(AbstractContainerScreen<?> screen, GuiGraphics graphics, int mouseX, int mouseY) {
         if (activeScreen != screen) {
+            cancelDrag();
             activeScreen = screen;
             closeModal();
             searchBox = null;
@@ -86,14 +96,19 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         if (screen instanceof RecipeUpdateListener listener && listener.getRecipeBookComponent().isVisible()) {
             leftLimit -= RECIPE_BOOK_SPACE;
         }
+        var bridge = JeiBridgeState.getBridge();
+        List<Rect2i> exclusions = bridge == null ? List.of() : bridge.exclusions(screen);
         int leftWidth = Math.min(PANEL_WIDTH, leftLimit - MARGIN * 2);
         int indexX = container.left() + container.width() + MARGIN;
         int indexWidth = Math.min(PANEL_WIDTH, screen.width - indexX - MARGIN);
+        int availableHeight = screen.height - MARGIN * 2;
+        Rect favorites = freePanel(MARGIN, leftWidth, availableHeight, 91, exclusions);
+        Rect index = freePanel(indexX, indexWidth, availableHeight, SLOT + 54, exclusions);
 
         OverlayGraphics ui = new OverlayGraphics(graphics, mouseX, mouseY);
-        if (leftWidth >= SLOT + PADDING * 2) drawFavorites(ui, leftWidth, screen.height);
+        if (favorites != null) drawFavorites(ui, favorites);
         else favoriteBounds = null;
-        if (indexWidth >= SLOT + PADDING * 2) drawIndex(ui, indexX, indexWidth, screen.height);
+        if (index != null) drawIndex(ui, index);
         else {
             indexBounds = null;
             searchBounds = null;
@@ -103,11 +118,53 @@ public final class EmiLikeOverlay implements ViewerOverlay {
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 200);
             ui = new OverlayGraphics(graphics, mouseX, mouseY);
-            modal.render(ui, screen.width, screen.height);
+            modal.render(ui, screen);
             graphics.pose().popPose();
         }
         hits = ui.hits;
-        ui.tooltip();
+        updateDrag(screen, mouseX, mouseY);
+        if (ghostDrag == null || ghostDrag.areas().isEmpty()) ui.tooltip();
+        else drawDrag(ui);
+    }
+
+    private static Rect freePanel(int x, int width, int height, int minHeight, List<Rect2i> exclusions) {
+        if (width < SLOT + PADDING * 2 || height < minHeight) return null;
+        int right = x + width;
+        int bottom = MARGIN + height;
+        List<Integer> lefts = new ArrayList<>(List.of(x));
+        List<Integer> tops = new ArrayList<>(List.of(MARGIN));
+        for (Rect2i area : exclusions) {
+            int areaRight = area.getX() + area.getWidth();
+            int areaBottom = area.getY() + area.getHeight();
+            if (areaRight <= x || area.getX() >= right || areaBottom <= MARGIN || area.getY() >= bottom) continue;
+            if (areaRight > x && areaRight < right) lefts.add(areaRight);
+            if (areaBottom > MARGIN && areaBottom < bottom) tops.add(areaBottom);
+        }
+        Rect best = null;
+        int score = 0;
+        for (int left : lefts) {
+            for (int top : tops) {
+                int panelRight = right;
+                int panelBottom = bottom;
+                for (Rect2i area : exclusions) {
+                    if (area.getX() + area.getWidth() <= left || area.getY() + area.getHeight() <= top
+                            || area.getX() >= right || area.getY() >= bottom) continue;
+                    panelRight = Math.min(panelRight, Math.max(left, area.getX()));
+                    panelBottom = Math.min(panelBottom, Math.max(top, area.getY()));
+                }
+                Rect horizontal = new Rect(left, top, panelRight - left, bottom - top);
+                Rect vertical = new Rect(left, top, right - left, panelBottom - top);
+                for (Rect candidate : List.of(horizontal, vertical)) {
+                    if (candidate.width() < SLOT + PADDING * 2 || candidate.height() < minHeight) continue;
+                    int area = candidate.width() * candidate.height();
+                    if (area > score) {
+                        score = area;
+                        best = candidate;
+                    }
+                }
+            }
+        }
+        return best;
     }
 
     private void refreshResults() {
@@ -120,10 +177,12 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         }
     }
 
-    private void drawIndex(OverlayGraphics ui, int x, int width, int height) {
-        int y = MARGIN;
+    private void drawIndex(OverlayGraphics ui, Rect area) {
+        int x = area.x();
+        int y = area.y();
+        int width = area.width();
         int columns = Math.max(1, (width - PADDING * 2) / SLOT);
-        int rows = Math.max(1, (height - MARGIN * 2 - 54) / SLOT);
+        int rows = Math.max(1, (area.height() - 54) / SLOT);
         int capacity = columns * rows;
         pages = pageCount(results.size(), capacity);
         page = Math.min(page, pages - 1);
@@ -166,9 +225,10 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         searchBox.render(ui.graphics, ui.mouseX, ui.mouseY, 0);
     }
 
-    private void drawFavorites(OverlayGraphics ui, int width, int height) {
-        int x = MARGIN;
-        int y = MARGIN;
+    private void drawFavorites(OverlayGraphics ui, Rect area) {
+        int x = area.x();
+        int y = area.y();
+        int width = area.width();
         int columns = Math.max(1, (width - PADDING * 2) / SLOT);
         int capacity = columns * 3;
         List<EntryKey> favorites = state.getFavorites();
@@ -191,7 +251,7 @@ public final class EmiLikeOverlay implements ViewerOverlay {
             ui.center((favoritePage + 1) + "/" + favoritePages, new Rect(x + 15, y + 74, width - 30, 13), MUTED);
             ui.button(new Rect(x + width - 15, y + 74, 11, 13), ">", false, () -> changeFavoritePage(1));
         }
-        if (height - 2 * MARGIN > 143) drawPinnedTree(ui, x, y + 96, width, height - y - 102);
+        if (area.height() > 143) drawPinnedTree(ui, x, y + 96, width, area.height() - 96);
     }
 
     private void drawPinnedTree(OverlayGraphics ui, int x, int y, int width, int height) {
@@ -253,19 +313,90 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         if (hit != null) {
             if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
                 if (hit.action() != null) hit.action().run();
-                else open(hit.key(), false);
+                else if (modal == null && JeiBridgeState.getBridge() != null
+                        && (inPanel(indexBounds, x, y) || inPanel(favoriteBounds, x, y))) {
+                    cancelDrag();
+                    pendingDrag = new PendingDrag(hit.key(), x, y);
+                } else open(hit.key(), false);
             } else if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && hit.key() != null) {
                 open(hit.key(), true);
             }
             return true;
         }
-        return modal != null || inPanel(indexBounds, x, y) || inPanel(favoriteBounds, x, y);
+        if (modal != null) {
+            modal.delegateMousePressed(x, y, button, modifiers());
+            return true;
+        }
+        return inPanel(indexBounds, x, y) || inPanel(favoriteBounds, x, y);
+    }
+
+    @Override
+    public boolean mouseDragged(AbstractContainerScreen<?> screen, double x, double y, int button, double dx, double dy) {
+        return screen == activeScreen && modal != null && modal.delegateMouseDragged(x, y, button, dx, dy);
+    }
+
+    @Override
+    public void mouseReleased(AbstractContainerScreen<?> screen, double x, double y, int button) {
+        if (screen == activeScreen && modal != null) modal.delegateMouseReleased(x, y, button, modifiers());
+        if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT || pendingDrag == null) return;
+        if (screen != activeScreen) {
+            cancelDrag();
+            return;
+        }
+        updateDrag(screen, x, y);
+        PendingDrag pending = pendingDrag;
+        ViewerBridge.GhostDrag drag = ghostDrag;
+        pendingDrag = null;
+        ghostDrag = null;
+        if (drag != null) drag.finish(x, y);
+        else if (!pending.moved()) open(pending.key(), false);
+    }
+
+    public void cancelDrag() {
+        if (ghostDrag != null) ghostDrag.cancel();
+        ghostDrag = null;
+        pendingDrag = null;
+    }
+
+    private void updateDrag(AbstractContainerScreen<?> screen, double x, double y) {
+        if (pendingDrag == null || pendingDrag.moved()) return;
+        if (Math.hypot(x - pendingDrag.x(), y - pendingDrag.y()) < 4) return;
+        pendingDrag = new PendingDrag(pendingDrag.key(), pendingDrag.x(), pendingDrag.y(), true);
+        var bridge = JeiBridgeState.getBridge();
+        if (bridge != null) ghostDrag = bridge.startDrag(screen, pendingDrag.key());
+    }
+
+    private void drawDrag(OverlayGraphics ui) {
+        for (Rect2i area : ghostDrag.areas()) {
+            Rect box = new Rect(area.getX(), area.getY(), area.getWidth(), area.getHeight());
+            ui.fill(box, box.contains(ui.mouseX, ui.mouseY) ? 0x887DFF94 : 0x447DFF94);
+            ui.graphics.renderOutline(box.x(), box.y(), box.width(), box.height(), 0xFF7DFF94);
+        }
+        ui.graphics.pose().pushPose();
+        try {
+            ui.graphics.pose().translate(0, 0, 300);
+            ui.item(ui.mouseX - 8, ui.mouseY - 8, pendingDrag.key());
+        } finally {
+            ui.graphics.pose().popPose();
+        }
+    }
+
+    private record PendingDrag(EntryKey key, double x, double y, boolean moved) {
+        private PendingDrag(EntryKey key, double x, double y) {
+            this(key, x, y, false);
+        }
+    }
+
+    private static int modifiers() {
+        return (Screen.hasShiftDown() ? GLFW.GLFW_MOD_SHIFT : 0)
+                | (Screen.hasControlDown() ? GLFW.GLFW_MOD_CONTROL : 0)
+                | (Screen.hasAltDown() ? GLFW.GLFW_MOD_ALT : 0);
     }
 
     @Override
     public boolean mouseScrolled(AbstractContainerScreen<?> screen, double x, double y, double delta) {
         if (screen != activeScreen) return false;
-        if (modal != null) return modal.scroll(delta);
+        if (modal != null) return modal.delegateScroll(x, y, delta) || modal.scroll(delta);
         if (inPanel(indexBounds, x, y)) {
             if (delta != 0) changePage(delta > 0 ? -1 : 1);
             return true;
@@ -292,6 +423,12 @@ public final class EmiLikeOverlay implements ViewerOverlay {
             closeModal();
             return true;
         }
+        if (key == GLFW.GLFW_KEY_ESCAPE && pendingDrag != null) {
+            cancelDrag();
+            return true;
+        }
+        if (modal != null && modal.delegateInput(mouseX(screen), mouseY(screen),
+                InputConstants.getKey(key, scanCode), modifiers)) return true;
         if (key == GLFW.GLFW_KEY_BACKSPACE) {
             if (modal == null && state.getCurrentVisit() == null) return false;
             goBack();
@@ -321,13 +458,23 @@ public final class EmiLikeOverlay implements ViewerOverlay {
 
     private EntryKey hoveredItem(AbstractContainerScreen<?> screen) {
         Minecraft minecraft = Minecraft.getInstance();
-        double x = minecraft.mouseHandler.xpos() * screen.width / minecraft.getWindow().getScreenWidth();
-        double y = minecraft.mouseHandler.ypos() * screen.height / minecraft.getWindow().getScreenHeight();
+        double x = mouseX(screen);
+        double y = mouseY(screen);
         Hit hit = hitAt(x, y);
         if (hit != null && hit.key() != null) return hit.key();
-        if (modal != null) return null;
+        if (modal != null) return modal.hovered(x, y);
         Slot slot = ContainerLayout.hoveredSlot(screen);
         return slot == null || !slot.hasItem() ? null : new PlatformStackHandle(slot.getItem()).toEntryKey(minecraft);
+    }
+
+    private static double mouseX(AbstractContainerScreen<?> screen) {
+        Minecraft minecraft = Minecraft.getInstance();
+        return minecraft.mouseHandler.xpos() * screen.width / minecraft.getWindow().getScreenWidth();
+    }
+
+    private static double mouseY(AbstractContainerScreen<?> screen) {
+        Minecraft minecraft = Minecraft.getInstance();
+        return minecraft.mouseHandler.ypos() * screen.height / minecraft.getWindow().getScreenHeight();
     }
 
     private Hit hitAt(double x, double y) {
@@ -344,6 +491,7 @@ public final class EmiLikeOverlay implements ViewerOverlay {
 
     private void show(RecipeVisit visit, boolean tree) {
         if (visit == null) return;
+        cancelDrag();
         hits = List.of();
         if (searchBox != null) searchBox.setFocused(false);
         modal = new RecipeOverlayView(runtime, visit, tree, this::closeModal, this::goBack, this::goForward);

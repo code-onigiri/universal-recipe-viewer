@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -105,6 +106,27 @@ class CraftingTreePlannerTest {
         assertEquals(Collections.singletonMap(LOG, 3L), planner.plan(LOG, 3).getRawIngredients());
         assertEquals(0, planner.plan(LOG, 3).getTotalCrafts());
         assertThrows(IllegalArgumentException.class, () -> planner.plan(LOG, 0));
+    }
+
+    @Test
+    void ignoresInfoPagesAsCraftingStepsAndByproducts() {
+        List<EntryKey> entries = Arrays.asList(PLANK, SAWDUST);
+        RecipeRecord info = new RecipeRecord("info", "ingredient_info", Collections.emptyList(),
+                entries, entries, RecipeRecord.Source.JEI, null, null);
+        ViewerState state = new ViewerState();
+        state.setDefaultRecipe(PLANK, "info");
+
+        CraftingTreePlan infoOnly = planner(state, info).plan(PLANK, 3);
+        assertNull(infoOnly.getRoot().getRecipe());
+        assertEquals(Collections.singletonMap(PLANK, 3L), infoOnly.getRawIngredients());
+        assertEquals(0, infoOnly.getTotalCrafts());
+        assertTrue(infoOnly.getSurplusByproducts().isEmpty());
+
+        RecipeRecord crafting = recipe("planks", LOG, PLANK);
+        CraftingTreePlan craftable = planner(state, info, crafting).plan(PLANK, 1);
+        assertEquals(crafting, craftable.getRoot().getRecipe());
+        assertEquals(Collections.singletonMap(LOG, 1L), craftable.getRawIngredients());
+        assertTrue(craftable.getSurplusByproducts().isEmpty());
     }
 
     @Test

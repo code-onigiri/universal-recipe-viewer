@@ -1,0 +1,71 @@
+package io.github.codeonigiri.urv.tree;
+
+import io.github.codeonigiri.urv.index.RecipeIndex;
+import io.github.codeonigiri.urv.ir.EntryKey;
+import io.github.codeonigiri.urv.ir.IngredientNode;
+import io.github.codeonigiri.urv.ir.RecipeRecord;
+import io.github.codeonigiri.urv.ir.SimpleIngredientNode;
+import io.github.codeonigiri.urv.state.ViewerState;
+import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CraftingTreePlannerTest {
+    private static final EntryKey LOG = EntryKey.item("log", 1);
+    private static final EntryKey PLANK = EntryKey.item("plank", 1);
+    private static final EntryKey STICK = EntryKey.item("stick", 1);
+    private static final EntryKey SAWDUST = EntryKey.item("sawdust", 1);
+
+    @Test
+    void expandsAndBatchesWithExtraYieldAndByproducts() {
+        CraftingTreePlanner planner = planner(new ViewerState(),
+                recipe("planks", LOG, PLANK.withAmount(4), SAWDUST),
+                recipe("sticks", PLANK.withAmount(3), STICK.withAmount(4)));
+        CraftingTreePlan plan = planner.plan(STICK, 5);
+        assertEquals(2, plan.getRoot().getCraftCount());
+        assertEquals(6, plan.getRoot().getChildren().get(0).getNeededAmount());
+        assertEquals(4, plan.getTotalCrafts());
+        assertEquals(Collections.singletonMap(LOG, 2L), plan.getRawIngredients());
+        assertEquals(3L, plan.getSurplusByproducts().get(STICK));
+        assertEquals(2L, plan.getSurplusByproducts().get(PLANK));
+        assertEquals(2L, plan.getSurplusByproducts().get(SAWDUST));
+    }
+
+    @Test
+    void stopsCyclesAndHonorsOverridesOnlyForTheTarget() {
+        ViewerState state = new ViewerState();
+        CraftingTreePlanner planner = planner(state,
+                recipe("cyclic", STICK, PLANK), recipe("normal", LOG, PLANK), recipe("sticks", PLANK, STICK));
+        CraftingTreePlan cyclic = planner.plan(PLANK, 1);
+        assertTrue(cyclic.getRoot().getChildren().get(0).getChildren().get(0).isCycleDetected());
+        assertTrue(cyclic.getRawIngredients().isEmpty());
+        state.setDefaultRecipe(PLANK, "normal");
+        assertEquals(Collections.singletonMap(LOG, 1L), planner.plan(PLANK, 1).getRawIngredients());
+        state.setDefaultRecipe(PLANK, "sticks");
+        assertEquals("cyclic", planner.plan(PLANK, 1).getRoot().getRecipe().getRecipeId());
+    }
+
+    @Test
+    void handlesRawTargetsAndRejectsNonpositiveBatches() {
+        CraftingTreePlanner planner = planner(new ViewerState());
+        assertEquals(Collections.singletonMap(LOG, 3L), planner.plan(LOG, 3).getRawIngredients());
+        assertEquals(0, planner.plan(LOG, 3).getTotalCrafts());
+        assertThrows(IllegalArgumentException.class, () -> planner.plan(LOG, 0));
+    }
+
+    private static CraftingTreePlanner planner(ViewerState state, RecipeRecord... records) {
+        return new CraftingTreePlanner(new RecipeIndex(Arrays.asList(records)), state);
+    }
+
+    private static RecipeRecord recipe(String id, EntryKey input, EntryKey... output) {
+        List<IngredientNode> inputs = Collections.singletonList(new SimpleIngredientNode(Collections.singletonList(input)));
+        return new RecipeRecord(id, "crafting", inputs, Arrays.asList(output), Collections.emptyList(),
+                RecipeRecord.Source.NATIVE, null, null);
+    }
+}

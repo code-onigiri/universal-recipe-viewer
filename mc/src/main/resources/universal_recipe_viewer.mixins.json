@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "io.github.codeonigiri.urv.mc.platform.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "ContainerScreenAccessor",
+    "ScreenOverlayMixin",
+    "MouseOverlayMixin",
+    "KeyboardOverlayMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

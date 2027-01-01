@@ -1,0 +1,97 @@
+package io.github.codeonigiri.urv.mc.ui.emi_like;
+
+import io.github.codeonigiri.urv.ir.EntryKey;
+import io.github.codeonigiri.urv.mc.platform.PlatformStackHandle;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.ArrayList;
+import java.util.List;
+
+final class OverlayGraphics {
+    static final int SLOT = 18;
+    static final int TEXT = 0xFFF1EEFF;
+    static final int MUTED = 0xFFBEBBD4;
+    static final int ACCENT = 0xFFB39DFF;
+    static final int PANEL = 0xEE201D30;
+    static final int PANEL_EDGE = 0xFF554D70;
+    static final int SLOT_BG = 0xFF302B43;
+    static final int SLOT_HOVER = 0xFF685987;
+
+    final Minecraft minecraft = Minecraft.getInstance();
+    final GuiGraphics graphics;
+    final int mouseX;
+    final int mouseY;
+    final List<Hit> hits = new ArrayList<>();
+    private ItemStack tooltip = ItemStack.EMPTY;
+
+    OverlayGraphics(GuiGraphics graphics, int mouseX, int mouseY) {
+        this.graphics = graphics;
+        this.mouseX = mouseX;
+        this.mouseY = mouseY;
+    }
+
+    void panel(Rect box) {
+        fill(box, PANEL);
+        graphics.renderOutline(box.x, box.y, box.width, box.height, PANEL_EDGE);
+    }
+
+    void fill(Rect box, int color) {
+        graphics.fill(box.x, box.y, box.x + box.width, box.y + box.height, color);
+    }
+
+    void text(String value, int x, int y, int width, int color) {
+        if (width <= 0) return;
+        graphics.drawString(minecraft.font, minecraft.font.plainSubstrByWidth(value, width), x, y, color);
+    }
+
+    void center(String value, Rect box, int color) {
+        String visible = minecraft.font.plainSubstrByWidth(value, Math.max(0, box.width - 2));
+        graphics.drawCenteredString(minecraft.font, visible, box.x + box.width / 2,
+                box.y + (box.height - minecraft.font.lineHeight) / 2, color);
+    }
+
+    void button(Rect box, String label, boolean active, Runnable action) {
+        boolean hover = box.contains(mouseX, mouseY);
+        fill(box, hover ? SLOT_HOVER : active ? 0xFF44375E : SLOT_BG);
+        graphics.renderOutline(box.x, box.y, box.width, box.height, active ? ACCENT : PANEL_EDGE);
+        center(label, box, TEXT);
+        hits.add(new Hit(box, null, action));
+    }
+
+    void slot(int x, int y, EntryKey key, int color) {
+        Rect box = new Rect(x, y, SLOT, SLOT);
+        boolean hover = box.contains(mouseX, mouseY);
+        fill(box, hover ? SLOT_HOVER : SLOT_BG);
+        graphics.renderOutline(x, y, SLOT, SLOT, color);
+        if (key == null) return;
+        ItemStack stack = stack(key);
+        graphics.renderItem(stack, x + 1, y + 1);
+        graphics.renderItemDecorations(minecraft.font, stack, x + 1, y + 1);
+        hits.add(new Hit(box, key, null));
+        if (hover) tooltip = stack;
+    }
+
+    ItemStack stack(EntryKey key) {
+        return PlatformStackHandle.fromEntryKey(key, minecraft);
+    }
+
+    String name(EntryKey key) {
+        ItemStack stack = stack(key);
+        return stack.isEmpty() ? key.getId() : stack.getHoverName().getString();
+    }
+
+    void tooltip() {
+        if (!tooltip.isEmpty()) graphics.renderTooltip(minecraft.font, tooltip, mouseX, mouseY);
+    }
+
+    record Rect(int x, int y, int width, int height) {
+        boolean contains(double px, double py) {
+            return px >= x && px < x + width && py >= y && py < y + height;
+        }
+    }
+
+    record Hit(Rect box, EntryKey key, Runnable action) {
+    }
+}

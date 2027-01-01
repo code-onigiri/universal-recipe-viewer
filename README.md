@@ -1,15 +1,25 @@
 # Universal Recipe Viewer
 
 A multi-version Minecraft recipe viewer wrapper and unified developer API for
-JEI, EMI, and REI. This is the Step 1 skeleton: each target has a loader
-entrypoint, but recipe collection, exports, and the viewer UI are not
-implemented yet.
+JEI, EMI, and REI. Step 2 adds the initial EMI-style viewer and vanilla recipe
+collection. JEI/EMI/REI bridges and recipe exports are planned for later steps.
 
 See the [design document](docs/recipe-viewer-wrapper-design.md) for the roadmap.
 
+## Use the viewer
+
+Open your inventory or another container screen. The right panel lists items;
+search by name, `@mod`, `#tag`, or `$tooltip`. Separate required terms with
+spaces, use `|` for alternatives, and prefix a term with `-` to exclude it.
+
+Left-click an item or hover and press **R** for recipes. Right-click or press
+**U** for uses, press **A** to toggle a favorite, and use **Backspace** to go
+back in recipe history. Open the **Tree** tab to adjust the batch size and pin
+the plan beside your inventory.
+
 ## Modules
 
-- `core/`: loader-independent recipe model and service interfaces (Java 8).
+- `core/`: loader-independent recipe model, indexes, crafting planner, and viewer state (Java 8).
 - `api/`: loader-independent developer API (Java 8), built on `core`.
 - `mc/`: shared Minecraft sources and Stonecutter targets. Each mod JAR
   includes `core` and `api` and has only its loader's mod descriptor.

@@ -8,6 +8,9 @@
   "entrypoints": {
     "main": ["io.github.codeonigiri.urv.mc.platform.UniversalRecipeViewerMod"]
   },
+  "mixins": [
+    { "config": "universal_recipe_viewer.mixins.json", "environment": "client" }
+  ],
   "depends": {
     "fabricloader": ">=${loaderVersion}",
     "minecraft": "${minecraftVersion}",

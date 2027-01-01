@@ -46,11 +46,22 @@ public final class RecipeIndex {
     }
 
     public List<RecipeRecord> getRecipesForOutput(EntryKey key) {
-        return lookup(outputs, key.identityKey());
+        return lookupWithBase(outputs, key);
     }
 
     public List<RecipeRecord> getUsesForInput(EntryKey key) {
-        return lookup(inputs, key.identityKey());
+        return lookupWithBase(inputs, key);
+    }
+
+    private static List<RecipeRecord> lookupWithBase(Map<EntryKey, List<RecipeRecord>> index, EntryKey key) {
+        List<RecipeRecord> exact = lookup(index, key.identityKey());
+        if (key.getCanonicalTagHash() == null) return exact;
+        List<RecipeRecord> base = lookup(index, new EntryKey(key.getType(), key.getId(), null, 1, 1));
+        if (exact.isEmpty()) return base;
+        if (base.isEmpty()) return exact;
+        Set<RecipeRecord> merged = new LinkedHashSet<>(exact);
+        merged.addAll(base);
+        return Collections.unmodifiableList(new ArrayList<>(merged));
     }
 
     public List<RecipeRecord> getRecipesForCatalyst(EntryKey key) {

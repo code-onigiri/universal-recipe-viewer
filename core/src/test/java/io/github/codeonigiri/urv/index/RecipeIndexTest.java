@@ -17,6 +17,35 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RecipeIndexTest {
     @Test
+    void includesUntaggedMatchesWithoutDuplicates() {
+        EntryKey base = EntryKey.item("tool", 1);
+        EntryKey tagged = new EntryKey(EntryKey.Type.ITEM, "tool", "damage", 1, 1);
+        EntryKey other = new EntryKey(EntryKey.Type.ITEM, "tool", "other", 1, 1);
+        RecipeRecord both = recipe("both", base, tagged);
+        RecipeRecord generic = recipe("generic", base);
+        RecipeRecord exact = recipe("exact", tagged);
+        RecipeRecord different = recipe("different", other);
+        RecipeIndex index = new RecipeIndex(Arrays.asList(generic, both, exact, different));
+        List<RecipeRecord> expected = Arrays.asList(both, exact, generic);
+        assertEquals(expected, index.getRecipesForOutput(tagged.withAmount(2)));
+        assertEquals(expected, index.getUsesForInput(tagged));
+        assertEquals(Arrays.asList(generic, both), index.getRecipesForOutput(base));
+        assertEquals(Arrays.asList(generic, both), index.getUsesForInput(base));
+        assertThrows(UnsupportedOperationException.class, () -> index.getUsesForInput(tagged).clear());
+
+        RecipeIndex baseOnly = new RecipeIndex(Collections.singletonList(generic));
+        assertEquals(Collections.singletonList(generic), baseOnly.getRecipesForOutput(tagged));
+        assertEquals(Collections.singletonList(generic), baseOnly.getUsesForInput(tagged));
+        assertTrue(baseOnly.getUsesForInput(new EntryKey(EntryKey.Type.ITEM, "missing", "tag", 1, 1)).isEmpty());
+    }
+
+    private static RecipeRecord recipe(String id, EntryKey... keys) {
+        List<EntryKey> entries = Arrays.asList(keys);
+        return new RecipeRecord(id, "crafting", Collections.singletonList(new SimpleIngredientNode(entries)), entries,
+                Collections.emptyList(), RecipeRecord.Source.NATIVE, null, null);
+    }
+
+    @Test
     void indexesDistinctIdentitiesAcrossAllRecipeRoles() {
         EntryKey normal = EntryKey.item("input", 1);
         EntryKey tagged = new EntryKey(EntryKey.Type.ITEM, "input", "tag", 2, 0.5);

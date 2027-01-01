@@ -1,0 +1,382 @@
+package io.github.codeonigiri.urv.mc.ui.emi_like;
+
+import io.github.codeonigiri.urv.index.IndexEntry;
+import io.github.codeonigiri.urv.ir.EntryKey;
+import io.github.codeonigiri.urv.mc.platform.ContainerLayout;
+import io.github.codeonigiri.urv.mc.platform.PlatformStackHandle;
+import io.github.codeonigiri.urv.mc.platform.UrvClientRuntime;
+import io.github.codeonigiri.urv.mc.ui.common.ViewerOverlay;
+import io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.Hit;
+import io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.Rect;
+import io.github.codeonigiri.urv.state.ViewerMode;
+import io.github.codeonigiri.urv.state.ViewerState;
+import io.github.codeonigiri.urv.state.ViewerState.RecipeVisit;
+import io.github.codeonigiri.urv.tree.CraftingTreePlan;
+import io.github.codeonigiri.urv.tree.CraftingTreePlanner;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.Slot;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+
+import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.ACCENT;
+import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.MUTED;
+import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.PANEL_EDGE;
+import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.SLOT;
+import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.TEXT;
+
+public final class EmiLikeOverlay implements ViewerOverlay {
+    private static final int PANEL_WIDTH = 170;
+    private static final int RECIPE_BOOK_SPACE = 149;
+    private static final int MARGIN = 6;
+    private static final int PADDING = 4;
+
+    private final UrvClientRuntime runtime;
+    private final ViewerState state;
+    private AbstractContainerScreen<?> activeScreen;
+    private EditBox searchBox;
+    private Rect searchBounds;
+    private Rect favoriteBounds;
+    private Rect indexBounds;
+    private List<Hit> hits = List.of();
+    private List<IndexEntry> results = List.of();
+    private String indexedQuery;
+    private CompletableFuture<Void> indexedRebuild;
+    private int page;
+    private int pages = 1;
+    private int favoritePage;
+    private int favoritePages = 1;
+    private RecipeOverlayView modal;
+    private EntryKey pinnedTarget;
+    private long pinnedBatch;
+    private long pinnedRecipeRevision;
+    private CraftingTreePlanner pinnedPlanner;
+    private CraftingTreePlan pinnedPlan;
+
+    public EmiLikeOverlay(UrvClientRuntime runtime) {
+        this.runtime = runtime;
+        this.state = runtime.getState();
+    }
+
+    @Override
+    public boolean isVisible(AbstractContainerScreen<?> screen) {
+        Minecraft minecraft = Minecraft.getInstance();
+        return minecraft.level != null && minecraft.player != null && state.getMode() == ViewerMode.EMI_LIKE;
+    }
+
+    @Override
+    public void render(AbstractContainerScreen<?> screen, GuiGraphics graphics, int mouseX, int mouseY) {
+        if (activeScreen != screen) {
+            activeScreen = screen;
+            closeModal();
+            searchBox = null;
+        }
+        runtime.refresh(Minecraft.getInstance());
+        refreshResults();
+        ContainerLayout container = ContainerLayout.get(screen);
+        int leftLimit = container.left();
+        if (screen instanceof RecipeUpdateListener listener && listener.getRecipeBookComponent().isVisible()) {
+            leftLimit -= RECIPE_BOOK_SPACE;
+        }
+        int leftWidth = Math.min(PANEL_WIDTH, leftLimit - MARGIN * 2);
+        int indexX = container.left() + container.width() + MARGIN;
+        int indexWidth = Math.min(PANEL_WIDTH, screen.width - indexX - MARGIN);
+
+        OverlayGraphics ui = new OverlayGraphics(graphics, mouseX, mouseY);
+        if (leftWidth >= SLOT + PADDING * 2) drawFavorites(ui, leftWidth, screen.height);
+        else favoriteBounds = null;
+        if (indexWidth >= SLOT + PADDING * 2) drawIndex(ui, indexX, indexWidth, screen.height);
+        else {
+            indexBounds = null;
+            searchBounds = null;
+            searchBox = null;
+        }
+        if (modal != null) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0, 0, 200);
+            ui = new OverlayGraphics(graphics, mouseX, mouseY);
+            modal.render(ui, screen.width, screen.height);
+            graphics.pose().popPose();
+        }
+        hits = ui.hits;
+        ui.tooltip();
+    }
+
+    private void refreshResults() {
+        CompletableFuture<Void> rebuild = runtime.getItemRebuild();
+        String query = state.getSearchQuery();
+        if (!query.equals(indexedQuery) || (rebuild != indexedRebuild && rebuild.isDone())) {
+            results = runtime.getSearchIndex().search(query);
+            indexedQuery = query;
+            if (rebuild.isDone()) indexedRebuild = rebuild;
+        }
+    }
+
+    private void drawIndex(OverlayGraphics ui, int x, int width, int height) {
+        int y = MARGIN;
+        int columns = Math.max(1, (width - PADDING * 2) / SLOT);
+        int rows = Math.max(1, (height - MARGIN * 2 - 54) / SLOT);
+        int capacity = columns * rows;
+        pages = pageCount(results.size(), capacity);
+        page = Math.min(page, pages - 1);
+        int panelHeight = rows * SLOT + 54;
+        indexBounds = new Rect(x, y, width, panelHeight);
+        ui.panel(indexBounds);
+        ui.fill(new Rect(x + 1, y + 1, width - 2, 2), ACCENT);
+        ui.center("Item index", new Rect(x, y + 3, width, 14), TEXT);
+        int gridX = x + (width - columns * SLOT) / 2;
+        int offset = page * capacity;
+        for (int i = 0; i < capacity && offset + i < results.size(); i++) {
+            EntryKey key = results.get(offset + i).getKey();
+            ui.slot(gridX + i % columns * SLOT, y + 18 + i / columns * SLOT, key,
+                    state.containsFavorite(key) ? ACCENT : PANEL_EDGE);
+        }
+        if (results.isEmpty()) {
+            ui.center(indexedRebuild == runtime.getItemRebuild() ? "No matches" : "Indexing…",
+                    new Rect(x, y + 18, width, Math.min(rows * SLOT, 28)), MUTED);
+        }
+        int footer = y + 19 + rows * SLOT;
+        ui.button(new Rect(x + 4, footer, 11, 13), "<", false, () -> changePage(-1));
+        ui.center((page + 1) + "/" + pages, new Rect(x + 15, footer, width - 30, 13), MUTED);
+        ui.button(new Rect(x + width - 15, footer, 11, 13), ">", false, () -> changePage(1));
+
+        Rect bounds = new Rect(x + 4, footer + 16, width - 8, 15);
+        if (searchBox == null || !bounds.equals(searchBounds)) {
+            boolean focused = searchBox != null && searchBox.isFocused();
+            searchBox = new EditBox(ui.minecraft.font, bounds.x(), bounds.y(), bounds.width(), bounds.height(),
+                    Component.literal("Search item index"));
+            searchBox.setMaxLength(256);
+            searchBox.setHint(Component.literal("Search…"));
+            searchBox.setValue(state.getSearchQuery());
+            searchBox.setFocused(focused);
+            searchBox.setResponder(query -> {
+                state.setSearchQuery(query);
+                page = 0;
+            });
+            searchBounds = bounds;
+        }
+        searchBox.render(ui.graphics, ui.mouseX, ui.mouseY, 0);
+    }
+
+    private void drawFavorites(OverlayGraphics ui, int width, int height) {
+        int x = MARGIN;
+        int y = MARGIN;
+        int columns = Math.max(1, (width - PADDING * 2) / SLOT);
+        int capacity = columns * 3;
+        List<EntryKey> favorites = state.getFavorites();
+        favoritePages = pageCount(favorites.size(), capacity);
+        favoritePage = Math.min(favoritePage, favoritePages - 1);
+        favoriteBounds = new Rect(x, y, width, 91);
+        ui.panel(favoriteBounds);
+        ui.fill(new Rect(x + 1, y + 1, width - 2, 2), ACCENT);
+        ui.center("Favorites", new Rect(x, y + 3, width, 14), TEXT);
+        int start = favoritePage * capacity;
+        int gridX = x + (width - columns * SLOT) / 2;
+        for (int i = 0; i < capacity && start + i < favorites.size(); i++) {
+            ui.slot(gridX + i % columns * SLOT, y + 18 + i / columns * SLOT,
+                    favorites.get(start + i), PANEL_EDGE);
+        }
+        if (favorites.isEmpty()) {
+            ui.center("Hover + A", new Rect(x, y + 25, width, 21), MUTED);
+        } else if (favoritePages > 1) {
+            ui.button(new Rect(x + 4, y + 74, 11, 13), "<", false, () -> changeFavoritePage(-1));
+            ui.center((favoritePage + 1) + "/" + favoritePages, new Rect(x + 15, y + 74, width - 30, 13), MUTED);
+            ui.button(new Rect(x + width - 15, y + 74, 11, 13), ">", false, () -> changeFavoritePage(1));
+        }
+        if (height - 2 * MARGIN > 143) drawPinnedTree(ui, x, y + 96, width, height - y - 102);
+    }
+
+    private void drawPinnedTree(OverlayGraphics ui, int x, int y, int width, int height) {
+        int panelHeight = Math.min(height, 128);
+        ui.panel(new Rect(x, y, width, panelHeight));
+        ui.center("Crafting tree", new Rect(x, y + 2, width, 14), TEXT);
+        EntryKey target = state.getPinnedTarget();
+        if (target == null) {
+            ui.center("Nothing pinned", new Rect(x, y + 19, width, 16), MUTED);
+            return;
+        }
+        CraftingTreePlanner planner = runtime.getPlanner();
+        long batch = state.getBatchSize();
+        long revision = state.getDefaultRecipeRevision();
+        if (!Objects.equals(pinnedTarget, target) || pinnedBatch != batch || pinnedPlanner != planner
+                || pinnedRecipeRevision != revision) {
+            pinnedTarget = target;
+            pinnedBatch = batch;
+            pinnedRecipeRevision = revision;
+            pinnedPlanner = planner;
+            try {
+                pinnedPlan = planner.plan(target, batch);
+            } catch (ArithmeticException ignored) {
+                pinnedPlan = null;
+            }
+        }
+        ui.slot(x + 4, y + 17, target, ACCENT);
+        ui.button(new Rect(x + 24, y + 17, width - 28, 18), "Batch: " + batch, true,
+                () -> show(state.pushHistory(target, false), true));
+        ui.text("Raw ingredients", x + 4, y + 40, width - 8, ACCENT);
+        if (pinnedPlan == null || pinnedPlan.getRawIngredients().isEmpty()) {
+            ui.text(pinnedPlan == null ? "Batch too large" : "None", x + 4, y + 52, width - 8, MUTED);
+            return;
+        }
+        int maxRows = Math.max(0, (panelHeight - 52) / 11);
+        int row = 0;
+        Map<EntryKey, Long> raw = pinnedPlan.getRawIngredients();
+        for (Map.Entry<EntryKey, Long> ingredient : raw.entrySet()) {
+            if (row >= maxRows) break;
+            String text = row + 1 == maxRows && raw.size() > maxRows ? "+" + (raw.size() - row) + " more"
+                    : ingredient.getValue() + "× " + ui.name(ingredient.getKey());
+            ui.text(text, x + 4, y + 51 + row * 11, width - 8, MUTED);
+            row++;
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(AbstractContainerScreen<?> screen, double x, double y, int button) {
+        if (screen != activeScreen) return false;
+        if (modal == null && searchBox != null) {
+            boolean inSearch = searchBounds.contains(x, y);
+            searchBox.setFocused(inSearch && button == GLFW.GLFW_MOUSE_BUTTON_LEFT);
+            if (inSearch) {
+                searchBox.mouseClicked(x, y, button);
+                return true;
+            }
+        }
+        Hit hit = hitAt(x, y);
+        if (hit != null) {
+            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+                if (hit.action() != null) hit.action().run();
+                else open(hit.key(), false);
+            } else if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && hit.key() != null) {
+                open(hit.key(), true);
+            }
+            return true;
+        }
+        return modal != null || inPanel(indexBounds, x, y) || inPanel(favoriteBounds, x, y);
+    }
+
+    @Override
+    public boolean mouseScrolled(AbstractContainerScreen<?> screen, double x, double y, double delta) {
+        if (screen != activeScreen) return false;
+        if (modal != null) return modal.scroll(delta);
+        if (inPanel(indexBounds, x, y)) {
+            if (delta != 0) changePage(delta > 0 ? -1 : 1);
+            return true;
+        }
+        if (inPanel(favoriteBounds, x, y)) {
+            if (delta != 0) changeFavoritePage(delta > 0 ? -1 : 1);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean keyPressed(AbstractContainerScreen<?> screen, int key, int scanCode, int modifiers) {
+        if (screen != activeScreen) return false;
+        if (searchBox != null && searchBox.isFocused()) {
+            if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+                searchBox.setFocused(false);
+                return true;
+            }
+            return searchBox.keyPressed(key, scanCode, modifiers)
+                    || (key >= GLFW.GLFW_KEY_SPACE && key <= GLFW.GLFW_KEY_Z);
+        }
+        if (key == GLFW.GLFW_KEY_ESCAPE && modal != null) {
+            closeModal();
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_BACKSPACE) {
+            if (modal == null && state.getCurrentVisit() == null) return false;
+            goBack();
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_R || key == GLFW.GLFW_KEY_U || key == GLFW.GLFW_KEY_A) {
+            EntryKey hovered = hoveredItem(screen);
+            if (hovered != null) {
+                if (key == GLFW.GLFW_KEY_A) state.toggleFavorite(hovered);
+                else open(hovered, key == GLFW.GLFW_KEY_U);
+                return true;
+            }
+        }
+        return modal != null;
+    }
+
+    @Override
+    public boolean charTyped(AbstractContainerScreen<?> screen, int codePoint, int modifiers) {
+        if (screen != activeScreen) return false;
+        if (searchBox != null && searchBox.isFocused()) {
+            if (Character.isBmpCodePoint(codePoint)) searchBox.charTyped((char) codePoint, modifiers);
+            else if (Character.isValidCodePoint(codePoint)) searchBox.insertText(new String(Character.toChars(codePoint)));
+            return true;
+        }
+        return modal != null;
+    }
+
+    private EntryKey hoveredItem(AbstractContainerScreen<?> screen) {
+        Minecraft minecraft = Minecraft.getInstance();
+        double x = minecraft.mouseHandler.xpos() * screen.width / minecraft.getWindow().getScreenWidth();
+        double y = minecraft.mouseHandler.ypos() * screen.height / minecraft.getWindow().getScreenHeight();
+        Hit hit = hitAt(x, y);
+        if (hit != null && hit.key() != null) return hit.key();
+        if (modal != null) return null;
+        Slot slot = ContainerLayout.hoveredSlot(screen);
+        return slot == null || !slot.hasItem() ? null : new PlatformStackHandle(slot.getItem()).toEntryKey(minecraft);
+    }
+
+    private Hit hitAt(double x, double y) {
+        for (int i = hits.size() - 1; i >= 0; i--) {
+            Hit hit = hits.get(i);
+            if (hit.box().contains(x, y)) return hit;
+        }
+        return null;
+    }
+
+    private void open(EntryKey target, boolean uses) {
+        show(state.pushHistory(target, uses), false);
+    }
+
+    private void show(RecipeVisit visit, boolean tree) {
+        if (visit == null) return;
+        hits = List.of();
+        if (searchBox != null) searchBox.setFocused(false);
+        modal = new RecipeOverlayView(runtime, visit, tree, this::closeModal, this::goBack, this::goForward);
+    }
+
+    private void closeModal() {
+        modal = null;
+        hits = List.of();
+    }
+
+    private void goBack() {
+        RecipeVisit visit = state.back();
+        if (visit != null) show(visit, false);
+        else if (modal != null) closeModal();
+    }
+
+    private void goForward() {
+        show(state.forward(), false);
+    }
+
+    private void changePage(int change) {
+        page = Math.max(0, Math.min(pages - 1, page + change));
+    }
+
+    private void changeFavoritePage(int change) {
+        favoritePage = Math.max(0, Math.min(favoritePages - 1, favoritePage + change));
+    }
+
+    private static int pageCount(int total, int capacity) {
+        return Math.max(1, (total + capacity - 1) / capacity);
+    }
+
+    private static boolean inPanel(Rect panel, double x, double y) {
+        return panel != null && panel.contains(x, y);
+    }
+}

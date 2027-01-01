@@ -40,4 +40,44 @@ public final class EntryKey {
     public double getChance() {
         return chance;
     }
+
+    public static EntryKey item(String id, long amount) {
+        return new EntryKey(Type.ITEM, id, null, amount, 1);
+    }
+
+    public EntryKey identityKey() {
+        return amount == 1 && chance == 1 ? this : withAmount(1, 1);
+    }
+
+    public EntryKey baseIdentityKey() {
+        return canonicalTagHash == null ? identityKey() : new EntryKey(type, id, null, 1, 1);
+    }
+
+    public EntryKey withAmount(long amount) {
+        return withAmount(amount, chance);
+    }
+
+    private EntryKey withAmount(long amount, double chance) {
+        return new EntryKey(type, id, canonicalTagHash, amount, chance);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) return true;
+        if (!(other instanceof EntryKey)) return false;
+        EntryKey key = (EntryKey) other;
+        return type == key.type && id.equals(key.id) && Objects.equals(canonicalTagHash, key.canonicalTagHash)
+                && amount == key.amount && Double.compare(chance, key.chance) == 0;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(type, id, canonicalTagHash, amount, chance);
+    }
+
+    @Override
+    public String toString() {
+        return type + " " + id + (canonicalTagHash == null ? "" : " [" + canonicalTagHash + "]")
+                + " x" + amount + " (" + chance + ")";
+    }
 }

@@ -81,6 +81,7 @@ tasks.processResources {
     )
     inputs.properties(metadata)
     exclude(descriptors.filterKeys { it != loader }.values)
+    if (loader != "fabric") exclude("universal_recipe_viewer.mixins.json")
     filesMatching(descriptors.getValue(loader)) {
         expand(metadata)
     }

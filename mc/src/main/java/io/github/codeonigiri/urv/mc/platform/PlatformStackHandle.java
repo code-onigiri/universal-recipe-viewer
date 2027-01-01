@@ -1,6 +1,25 @@
 package io.github.codeonigiri.urv.mc.platform;
 
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.codeonigiri.urv.ir.EntryKey;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.StringTagVisitor;
+import net.minecraft.nbt.TagParser;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+
+import java.util.List;
+
+//? if fabric {
+import net.fabricmc.loader.api.FabricLoader;
+//?} elif forge {
+/*import net.minecraftforge.fml.ModList;
+*///?} elif neoforge {
+/*import net.neoforged.fml.ModList;
+*///?}
 
 public final class PlatformStackHandle {
     private final ItemStack stack;
@@ -15,5 +34,69 @@ public final class PlatformStackHandle {
         //?} else {
         /*return stack.hasTag();
         *///?}
+    }
+
+    public EntryKey toEntryKey(Minecraft minecraft) {
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        String metadata = null;
+        if (hasMetadata()) {
+            //? if >=1.21 {
+            if (minecraft.level != null) {
+                metadata = new StringTagVisitor().visit(stack.copyWithCount(1).save(minecraft.level.registryAccess()));
+            }
+            //?} else {
+            /*metadata = new StringTagVisitor().visit(stack.getTag());
+            *///?}
+        }
+        return new EntryKey(EntryKey.Type.ITEM, id.toString(), metadata, stack.getCount(), 1);
+    }
+
+    public static ItemStack fromEntryKey(EntryKey key, Minecraft minecraft) {
+        if (key.getType() != EntryKey.Type.ITEM || key.getAmount() <= 0) return ItemStack.EMPTY;
+        ResourceLocation id = ResourceLocation.tryParse(key.getId());
+        if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return ItemStack.EMPTY;
+        int count = (int) Math.min(key.getAmount(), Integer.MAX_VALUE);
+        ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.get(id), count);
+        if (key.getCanonicalTagHash() != null) {
+            try {
+                var tag = TagParser.parseTag(key.getCanonicalTagHash());
+                //? if >=1.21 {
+                if (minecraft.level == null) return ItemStack.EMPTY;
+                stack = ItemStack.parse(minecraft.level.registryAccess(), tag).orElse(ItemStack.EMPTY);
+                stack.setCount(count);
+                //?} else {
+                /*stack.setTag(tag);
+                *///?}
+            } catch (CommandSyntaxException ignored) {
+                return ItemStack.EMPTY;
+            }
+        }
+        return stack;
+    }
+
+    public String displayName() {
+        return stack.getHoverName().getString();
+    }
+
+    public String modId() {
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace();
+    }
+
+    public String modName() {
+        String id = modId();
+        if (id.equals("minecraft")) return "Minecraft";
+        //? if fabric {
+        return FabricLoader.getInstance().getModContainer(id).map(mod -> mod.getMetadata().getName()).orElse(id);
+        //?} else {
+        /*return ModList.get().getModContainerById(id).map(mod -> mod.getModInfo().getDisplayName()).orElse(id);
+        *///?}
+    }
+
+    public List<String> tags() {
+        return stack.getTags().map(tag -> tag.location().toString()).sorted().toList();
+    }
+
+    public List<String> tooltipLines(Minecraft minecraft) {
+        return Screen.getTooltipFromItem(minecraft, stack).stream().map(Component::getString).toList();
     }
 }

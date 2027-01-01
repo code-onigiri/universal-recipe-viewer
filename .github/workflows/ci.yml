@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and build all targets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run unit tests and build mod JARs
+        run: ./gradlew --no-daemon -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64 build
+      - name: Collect remapped mod JARs
+        shell: bash
+        run: |
+          shopt -s nullglob
+          mkdir -p release-jars
+          for target in 1.20.1-fabric 1.20.1-forge 1.21.1-fabric 1.21.1-neoforge; do
+            jars=(mc/versions/"$target"/build/libs/universal-recipe-viewer-"$target"-*.jar)
+            if [[ ${#jars[@]} -ne 1 || ! -s ${jars[0]} ]]; then
+              echo "::error::Expected one non-empty remapped JAR for $target"
+              exit 1
+            fi
+            cp -- "${jars[0]}" release-jars/
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mod-jars
+          path: release-jars/*.jar
+          if-no-files-found: error

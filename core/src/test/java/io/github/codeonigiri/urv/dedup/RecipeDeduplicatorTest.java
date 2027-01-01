@@ -65,6 +65,26 @@ class RecipeDeduplicatorTest {
     }
 
     @Test
+    void inheritsHighestPriorityCompleteTransferWithoutReplacingWinner() {
+        RecipeRecord winner = recipe("test:planks", Source.NATIVE, PLANK);
+        RecipeRecord incomplete = new RecipeRecord(winner.getRecipeId(), "crafting", winner.getInputs(),
+                winner.getOutputs(), Collections.emptyList(), Source.EMI, null, "incomplete");
+        WidgetTree layout = new WidgetTree() {};
+        RecipeRecord jei = new RecipeRecord(winner.getRecipeId(), "crafting", winner.getInputs(),
+                winner.getOutputs(), Collections.emptyList(), Source.JEI, layout, "jei-transfer");
+        RecipeRecord rei = new RecipeRecord(winner.getRecipeId(), "crafting", winner.getInputs(),
+                Arrays.asList(PLANK, BARK), Collections.emptyList(), Source.REI, new WidgetTree() {}, "rei-transfer");
+
+        assertSame(winner, deduplicator.deduplicate(Arrays.asList(incomplete, winner)).get(0));
+        RecipeRecord result = deduplicator.deduplicate(Arrays.asList(rei, jei, incomplete, winner)).get(0);
+        assertEquals(Source.NATIVE, result.getSource());
+        assertSame(layout, result.getLayout());
+        assertEquals("jei-transfer", result.getTransferKey());
+        assertEquals(Arrays.asList(PLANK, BARK), result.getOutputs());
+        assertSame(layout, deduplicator.deduplicate(Arrays.asList(winner, jei)).get(0).getLayout());
+    }
+
+    @Test
     void normalizesMissingIdsCategoryAndOrderWithoutFlatteningIngredientSlots() {
         EntryKey birch = EntryKey.item("minecraft:birch_log", 1);
         EntryKey chanceDust = new EntryKey(DUST.getType(), DUST.getId(), null, 1, 0.5);

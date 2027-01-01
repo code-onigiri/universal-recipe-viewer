@@ -40,26 +40,32 @@ public final class RecipeDeduplicator {
         List<RecipeRecord> deduplicated = new ArrayList<>(groups.size());
         for (List<RecipeRecord> group : groups.values()) {
             group.sort(priority::compare);
-            deduplicated.add(mergeOutputs(group));
+            deduplicated.add(merge(group));
         }
         return deduplicated;
     }
 
-    private static RecipeRecord mergeOutputs(List<RecipeRecord> group) {
+    private static RecipeRecord merge(List<RecipeRecord> group) {
         RecipeRecord winner = group.get(0);
         if (group.size() == 1) return winner;
 
+        RecipeRecord transfer = winner;
         List<EntryKey> outputs = new ArrayList<>(winner.getOutputs());
         Set<EntryKey> existing = new HashSet<>();
         for (EntryKey output : outputs) existing.add(output.identityKey());
         for (int i = 1; i < group.size(); i++) {
-            for (EntryKey output : group.get(i).getOutputs()) {
+            RecipeRecord duplicate = group.get(i);
+            if (transfer.getTransferKey() == null && duplicate.getTransferKey() != null
+                    && duplicate.getLayout() != null) {
+                transfer = duplicate;
+            }
+            for (EntryKey output : duplicate.getOutputs()) {
                 if (existing.add(output.identityKey())) outputs.add(output);
             }
         }
-        if (outputs.size() == winner.getOutputs().size()) return winner;
+        if (outputs.size() == winner.getOutputs().size() && transfer == winner) return winner;
         return new RecipeRecord(winner.getRecipeId(), winner.getCategoryId(), winner.getInputs(), outputs,
-                winner.getCatalysts(), winner.getSource(), winner.getLayout(), winner.getTransferKey());
+                winner.getCatalysts(), winner.getSource(), transfer.getLayout(), transfer.getTransferKey());
     }
 
     private static List<EntryKey> canonicalEntries(List<EntryKey> entries) {

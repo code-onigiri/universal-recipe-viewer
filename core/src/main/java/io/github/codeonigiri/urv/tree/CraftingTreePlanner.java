@@ -40,7 +40,9 @@ public final class CraftingTreePlanner {
             List<RecipeRecord> candidates = new ArrayList<>();
             for (RecipeRecord recipe : index.getRecipesForOutput(target)) {
                 if (outputAmount(recipe, target) <= 0) continue;
-                if (recipe.getRecipeId().equals(override)) return craft(target, amount, recipe, path, totals);
+                if (override != null && override.equals(recipe.getRecipeId())) {
+                    return craft(target, amount, recipe, path, totals);
+                }
                 candidates.add(recipe);
             }
             if (candidates.isEmpty()) {

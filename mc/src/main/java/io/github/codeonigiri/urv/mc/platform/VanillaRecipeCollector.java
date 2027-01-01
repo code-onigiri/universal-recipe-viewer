@@ -29,6 +29,7 @@ import net.minecraft.world.item.crafting.StonecutterRecipe;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -84,19 +85,27 @@ public final class VanillaRecipeCollector {
         if (category == null) return null;
         ItemStack result = recipe.getResultItem(level.registryAccess());
         if (result.isEmpty()) return null;
-        List<EntryKey> outputs = List.of(new PlatformStackHandle(result).toEntryKey(minecraft));
+        EntryKey primaryOutput = new PlatformStackHandle(result).toEntryKey(minecraft);
+        List<EntryKey> outputs = new ArrayList<>();
+        outputs.add(primaryOutput);
         List<EntryKey> catalysts = List.of(EntryKey.item("minecraft:" + workstation(category), 1));
         List<List<EntryKey>> slots = new ArrayList<>();
+        boolean crafting = recipe instanceof CraftingRecipe;
         if (recipe instanceof SmithingTransformRecipe smithing) {
             slots.add(matching(stacks, smithing::isTemplateIngredient));
             slots.add(matching(stacks, smithing::isBaseIngredient));
             slots.add(matching(stacks, smithing::isAdditionIngredient));
             if (slots.stream().anyMatch(List::isEmpty)) return null;
         } else {
-            for (Ingredient ingredient : recipe.getIngredients()) slots.add(alternatives(ingredient.getItems()));
+            Map<EntryKey, Long> remainders = new LinkedHashMap<>();
+            for (Ingredient ingredient : recipe.getIngredients()) {
+                ItemStack[] items = ingredient.getItems();
+                slots.add(alternatives(items));
+                if (crafting) addCraftingRemainder(items, remainders);
+            }
             if (slots.stream().allMatch(List::isEmpty)) return null;
+            remainders.forEach((key, count) -> outputs.add(key.withAmount(count)));
         }
-        boolean crafting = recipe instanceof CraftingRecipe;
         int width = recipe instanceof ShapedRecipe shaped ? Math.max(1, shaped.getWidth()) : 3;
         int height = Math.max(3, (slots.size() + width - 1) / width);
         int gridWidth = Math.max(3, width);
@@ -121,10 +130,22 @@ public final class VanillaRecipeCollector {
         int middleY = (height - 1) * 10;
         int duration = recipe instanceof AbstractCookingRecipe cooking ? cooking.getCookingTime() : 0;
         widgets.add(new ArrowWidget(arrowX, middleY + 1, duration));
-        widgets.add(new SlotWidget(arrowX + 27, middleY, Role.OUTPUT, outputs));
+        widgets.add(new SlotWidget(arrowX + 27, middleY, Role.OUTPUT, List.of(primaryOutput)));
         widgets.add(new SlotWidget(arrowX + 27, middleY + 22, Role.CATALYST, catalysts));
         return new RecipeRecord(id, category, inputs, outputs, catalysts, RecipeRecord.Source.NATIVE,
                 new DeclarativeWidgetTree(arrowX + 45, Math.max(height * 20, middleY + 40), widgets), null);
+    }
+
+    private void addCraftingRemainder(ItemStack[] items, Map<EntryKey, Long> remainders) {
+        for (ItemStack stack : items) {
+            if (stack.isEmpty()) continue;
+            if (stack.getItem().hasCraftingRemainingItem()) {
+                ItemStack remainder = new ItemStack(stack.getItem().getCraftingRemainingItem());
+                EntryKey key = new PlatformStackHandle(remainder).toEntryKey(minecraft);
+                remainders.merge(key.identityKey(), key.getAmount(), Long::sum);
+            }
+            return;
+        }
     }
 
     private List<EntryKey> matching(List<ItemStack> stacks, Predicate<ItemStack> predicate) {

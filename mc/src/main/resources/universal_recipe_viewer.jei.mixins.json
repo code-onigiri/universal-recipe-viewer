@@ -5,7 +5,8 @@
   "plugin": "io.github.codeonigiri.urv.mc.bridge.jei.mixin.JeiMixinPlugin",
   "client": [
     "JeiGuiEventMixin",
-    "JeiInputMixin"
+    "JeiInputMixin",
+    "JeiRecipeTransferManagerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

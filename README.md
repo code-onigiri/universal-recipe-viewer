@@ -22,6 +22,9 @@ Press **F8** on a container screen to switch between URV and native JEI.
 Use **+** to transfer a supported recipe (**Shift** for as many as possible),
 or drag an ingredient from the index or favorites onto a highlighted ghost slot.
 
+On Fabric, install Fabric API alongside URV for its networking module. Plugin
+recipe transfers require URV and the recipe plugin on both client and server.
+
 ## Modules
 
 - `core/`: loader-independent recipe model, indexes, crafting planner, and viewer state (Java 8).

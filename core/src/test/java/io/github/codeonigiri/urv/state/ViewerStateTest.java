@@ -3,6 +3,7 @@ package io.github.codeonigiri.urv.state;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -31,6 +32,42 @@ class ViewerStateTest {
         assertEquals("recipe", state.getDefaultRecipe(a));
         state.setDefaultRecipe(a, null);
         assertNull(state.getDefaultRecipe(a));
+    }
+
+    @Test
+    void comparisonPinsAreUniqueAndKeepInsertionOrder() {
+        assertTrue(state.pinComparisonRecipe("first"));
+        assertTrue(state.pinComparisonRecipe("second"));
+        assertFalse(state.pinComparisonRecipe("first"));
+        assertTrue(state.isComparisonRecipePinned("first"));
+        assertEquals(Arrays.asList("first", "second"), state.getComparisonRecipes());
+        assertFalse(state.toggleComparisonRecipe("first"));
+        assertFalse(state.isComparisonRecipePinned("first"));
+        assertTrue(state.toggleComparisonRecipe("first"));
+        assertEquals(Arrays.asList("second", "first"), state.getComparisonRecipes());
+        assertTrue(state.unpinComparisonRecipe("second"));
+        assertEquals(Collections.singletonList("first"), state.getComparisonRecipes());
+        state.clearComparisonRecipes();
+        assertTrue(state.getComparisonRecipes().isEmpty());
+    }
+
+    @Test
+    void emptyComparisonPinsAreSafeToReadAndRemove() {
+        assertTrue(state.getComparisonRecipes().isEmpty());
+        assertFalse(state.unpinComparisonRecipe("missing"));
+        assertFalse(state.isComparisonRecipePinned("missing"));
+        state.clearComparisonRecipes();
+        assertTrue(state.getComparisonRecipes().isEmpty());
+    }
+
+    @Test
+    void comparisonPinsRejectNullAndCannotBeChangedThroughTheSnapshot() {
+        assertThrows(NullPointerException.class, () -> state.pinComparisonRecipe(null));
+        assertThrows(NullPointerException.class, () -> state.toggleComparisonRecipe(null));
+        assertTrue(state.getComparisonRecipes().isEmpty());
+        state.pinComparisonRecipe("first");
+        assertThrows(UnsupportedOperationException.class, () -> state.getComparisonRecipes().clear());
+        assertTrue(state.isComparisonRecipePinned("first"));
     }
 
     @Test

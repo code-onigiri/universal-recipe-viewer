@@ -38,11 +38,50 @@ public final class RecipeDeduplicator {
             groups.computeIfAbsent(key, ignored -> new ArrayList<>()).add(record);
         }
         List<RecipeRecord> deduplicated = new ArrayList<>(groups.size());
-        for (List<RecipeRecord> group : groups.values()) {
+        for (Map.Entry<Object, List<RecipeRecord>> entry : groups.entrySet()) {
+            List<RecipeRecord> group = entry.getValue();
             group.sort(priority::compare);
-            deduplicated.add(merge(group));
+            if (entry.getKey() instanceof String && group.size() > 1) {
+                mergeIdentified(group, deduplicated);
+            } else {
+                deduplicated.add(merge(group));
+            }
         }
         return deduplicated;
+    }
+
+    private static void mergeIdentified(List<RecipeRecord> records, List<RecipeRecord> result) {
+        Map<RecipeRecord.Source, Map<StructuralKey, List<RecipeRecord>>> sources = new LinkedHashMap<>();
+        for (RecipeRecord record : records) {
+            sources.computeIfAbsent(record.getSource(), ignored -> new LinkedHashMap<>())
+                    .computeIfAbsent(new StructuralKey(record), ignored -> new ArrayList<>()).add(record);
+        }
+        List<List<RecipeRecord>> groups = new ArrayList<>();
+        List<StructuralKey> keys = new ArrayList<>();
+        for (Map<StructuralKey, List<RecipeRecord>> variants : sources.values()) {
+            Set<Integer> assigned = new HashSet<>();
+            for (Iterator<Map.Entry<StructuralKey, List<RecipeRecord>>> iterator = variants.entrySet().iterator();
+                 iterator.hasNext();) {
+                Map.Entry<StructuralKey, List<RecipeRecord>> variant = iterator.next();
+                for (int i = 0; i < keys.size(); i++) {
+                    if (variant.getKey().equals(keys.get(i)) && assigned.add(i)) {
+                        groups.get(i).addAll(variant.getValue());
+                        iterator.remove();
+                        break;
+                    }
+                }
+            }
+            int next = 0;
+            for (Map.Entry<StructuralKey, List<RecipeRecord>> variant : variants.entrySet()) {
+                while (assigned.contains(next)) next++;
+                if (next == groups.size()) {
+                    keys.add(variant.getKey());
+                    groups.add(new ArrayList<>());
+                }
+                groups.get(next++).addAll(variant.getValue());
+            }
+        }
+        for (List<RecipeRecord> group : groups) result.add(merge(group));
     }
 
     private static RecipeRecord merge(List<RecipeRecord> group) {

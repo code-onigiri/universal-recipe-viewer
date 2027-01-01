@@ -113,8 +113,21 @@ class RecipeDeduplicatorTest {
     void handlesEmptyCollectionAndKeepsFirstRecordAtEqualPriority() {
         assertTrue(deduplicator.deduplicate(Collections.emptyList()).isEmpty());
         RecipeRecord first = recipe("test:planks", Source.EMI, PLANK);
-        RecipeRecord second = recipe("test:planks", Source.EMI, PLANK.withAmount(3));
+        RecipeRecord second = recipe("test:planks", Source.EMI, PLANK);
         assertEquals(Collections.singletonList(first), deduplicator.deduplicate(Arrays.asList(first, second)));
+    }
+
+    @Test
+    void retainsSameSourceVariantsAndMatchesEquivalentCrossSourceVariantFirst() {
+        String id = "test:mill";
+        List<IngredientNode> inputs = Collections.singletonList(ingredient(LOG));
+        RecipeRecord reiPlanks = structural(id, "mill", inputs, Source.REI, PLANK);
+        RecipeRecord reiDust = structural(id, "mill", inputs, Source.REI, DUST);
+        RecipeRecord nativeDust = structural(id, "mill", inputs, Source.NATIVE, DUST);
+
+        assertEquals(Arrays.asList(reiPlanks, reiDust), deduplicator.deduplicate(Arrays.asList(reiPlanks, reiDust)));
+        assertEquals(Arrays.asList(nativeDust, reiPlanks),
+                deduplicator.deduplicate(Arrays.asList(reiPlanks, reiDust, nativeDust)));
     }
 
     private static RecipeRecord recipe(String id, Source source, EntryKey... outputs) {

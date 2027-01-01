@@ -84,9 +84,9 @@ final class JeiRecipeSource implements RecipeSourceSpi {
         }
         R recipe = layout.getRecipe();
         if (recipe instanceof IJeiIngredientInfoRecipe info) {
-            List<EntryKey> entries = info.getIngredients().stream().map(ingredients::key).distinct().toList();
+            List<EntryKey> entries = info.getIngredients().stream().map(ingredients::key).toList();
             outputs.addAll(entries);
-            if (!entries.isEmpty()) inputs.add(new SimpleIngredientNode(entries));
+            catalysts.addAll(entries);
         }
         ResourceLocation id = layout.getRecipeCategory().getRegistryName(recipe);
         return new RecipeRecord(id == null ? null : id.toString(), categoryId, inputs, List.copyOf(outputs),

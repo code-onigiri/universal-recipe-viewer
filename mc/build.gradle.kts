@@ -39,6 +39,14 @@ tasks.withType<JavaCompile>().configureEach {
     options.release = javaRelease
 }
 
+sourceSets.test {
+    java.setSrcDirs(listOf(rootProject.file("mc/src/test/java")))
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
+
 repositories {
     mavenCentral()
     maven("https://maven.fabricmc.net/")
@@ -87,6 +95,9 @@ dependencies {
     }
     bundledLibraries(project(":core"))
     bundledLibraries(project(":api"))
+    testImplementation(platform("org.junit:junit-bom:5.13.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     val commonJeiApi = if (loader == "fabric") "common-api-intermediary" else "common-api"
     modCompileOnly("mezz.jei:jei-$minecraftVersion-$commonJeiApi:$jeiVersion")
     modCompileOnly("mezz.jei:jei-$minecraftVersion-$loader-api:$jeiVersion")

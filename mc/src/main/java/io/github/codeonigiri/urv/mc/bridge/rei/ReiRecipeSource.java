@@ -5,6 +5,7 @@ import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.IngredientNode;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
 import io.github.codeonigiri.urv.ir.SimpleIngredientNode;
+import io.github.codeonigiri.urv.mc.exporter.ExportedReiDisplay;
 import io.github.codeonigiri.urv.spi.RecipeSourceSpi;
 import me.shedaniel.rei.api.client.registry.display.DisplayRegistry;
 import me.shedaniel.rei.api.client.registry.category.CategoryRegistry;
@@ -52,6 +53,7 @@ final class ReiRecipeSource implements RecipeSourceSpi {
         var stations = configuration.getWorkstations().stream()
                 .flatMap(ingredient -> ingredients.keys(ingredient).stream()).distinct().toList();
         for (Display display : displays) {
+            if (display instanceof ExportedReiDisplay) continue;
             collect(categoryId + " / " + display.getClass().getName(), records, () -> {
                 // The display registry indexes each display by its own typed category identifier.
                 @SuppressWarnings("unchecked") D typed = (D) display;

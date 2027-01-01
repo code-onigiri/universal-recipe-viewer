@@ -4,6 +4,7 @@ import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.IngredientNode;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
 import io.github.codeonigiri.urv.ir.SimpleIngredientNode;
+import io.github.codeonigiri.urv.mc.exporter.ExportedJeiRecipe;
 import io.github.codeonigiri.urv.spi.RecipeSourceSpi;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
@@ -53,6 +54,7 @@ final class JeiRecipeSource implements RecipeSourceSpi {
             }
             try (var recipes = manager.createRecipeLookup(type).get()) {
                 recipes.forEach(recipe -> {
+                    if (recipe instanceof ExportedJeiRecipe) return;
                     try {
                         manager.createRecipeLayoutDrawable(category, recipe, focus).ifPresent(layout ->
                                 records.add(toRecord(categoryId, title, layout, catalysts)));

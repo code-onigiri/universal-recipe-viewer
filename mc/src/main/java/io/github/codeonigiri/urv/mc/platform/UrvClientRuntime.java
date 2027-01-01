@@ -1,5 +1,8 @@
 package io.github.codeonigiri.urv.mc.platform;
 
+import io.github.codeonigiri.urv.api.declarative.CategoryDefinition;
+import io.github.codeonigiri.urv.api.declarative.PluginData;
+import io.github.codeonigiri.urv.dedup.CategoryNormalizer;
 import io.github.codeonigiri.urv.dedup.RecipeDeduplicator;
 import io.github.codeonigiri.urv.dedup.SandboxedRecipeSource;
 import io.github.codeonigiri.urv.dedup.SourcePriority;
@@ -8,6 +11,7 @@ import io.github.codeonigiri.urv.index.RecipeIndex;
 import io.github.codeonigiri.urv.index.SearchIndex;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
+import io.github.codeonigiri.urv.mc.exporter.UrvPluginManager;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerBridge;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerBridgeRegistry;
 import io.github.codeonigiri.urv.mc.ui.emi_like.EmiLikeOverlay;
@@ -45,6 +49,7 @@ public final class UrvClientRuntime {
     private Map<String, Recipe<?>> recipeSnapshot = Map.of();
     private Map<RecipeRecord.Source, ViewerBridge> bridges = Map.of();
     private Map<RecipeRecord.Source, Object> bridgeVersions = Map.of();
+    private PluginData pluginData;
     private long nextRefresh;
 
     private UrvClientRuntime() {
@@ -58,6 +63,15 @@ public final class UrvClientRuntime {
     public ViewerState getState() { return state; }
     public EmiLikeOverlay getOverlay() { return overlay; }
     public CompletableFuture<Void> getItemRebuild() { return itemRebuild; }
+    public PluginData getPluginData() { return UrvPluginManager.getPluginData(); }
+
+    public CategoryDefinition getCategory(String id) {
+        String canonical = CategoryNormalizer.normalize(id);
+        for (CategoryDefinition category : getPluginData().getCategories()) {
+            if (canonical.equals(CategoryNormalizer.normalize(category.getId()))) return category;
+        }
+        return null;
+    }
 
     public void refresh(Minecraft minecraft) {
         ClientLevel level = minecraft.level;
@@ -76,10 +90,13 @@ public final class UrvClientRuntime {
         bridgeChanged |= !versions.equals(bridgeVersions);
         VanillaRecipeCollector collector = new VanillaRecipeCollector(minecraft);
         Map<String, Recipe<?>> latest = collector.snapshot(level);
-        boolean recipesChanged = newWorld || !latest.equals(recipeSnapshot);
+        PluginData currentPlugins = getPluginData();
+        boolean pluginsChanged = pluginData != currentPlugins;
+        pluginData = currentPlugins;
+        boolean recipesChanged = newWorld || !latest.equals(recipeSnapshot) || pluginsChanged;
         if (recipesChanged || bridgeChanged || itemMetadataChanged && !currentBridges.isEmpty()) {
-            List<RecipeRecord> records = new ArrayList<>(
-                    collectRecipes("Vanilla", () -> collector.collectRecipes(level, latest)));
+            List<RecipeRecord> records = new ArrayList<>(currentPlugins.getRecipes());
+            records.addAll(collectRecipes("Vanilla", () -> collector.collectRecipes(level, latest)));
             currentBridges.forEach((source, bridge) -> records.addAll(collectRecipes(source.name(), bridge)));
             recipes = new RecipeIndex(deduplicator.deduplicate(records));
             planner = new CraftingTreePlanner(recipes, state, PRIORITY);

@@ -1,5 +1,6 @@
 package io.github.codeonigiri.urv.dedup;
 
+import io.github.codeonigiri.urv.index.RecipeIndex;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.IngredientNode;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -130,8 +132,40 @@ class RecipeDeduplicatorTest {
                 deduplicator.deduplicate(Arrays.asList(reiPlanks, reiDust, nativeDust)));
     }
 
+    @Test
+    void groupsAnonymousRecipesAndTabsAcrossAllSources() {
+        List<IngredientNode> inputs = Collections.singletonList(ingredient(LOG));
+        RecipeRecord vanilla = structural(null, "crafting", inputs, Source.NATIVE, PLANK);
+        RecipeRecord emi = structural(null, "emi:crafting", inputs, Source.EMI, PLANK);
+        RecipeRecord jei = structural(null, "minecraft:crafting", inputs, Source.JEI, PLANK);
+        RecipeRecord rei = structural(null, "minecraft:plugins/crafting", inputs, Source.REI, PLANK);
+        RecipeRecord reiOnly = structural("test:extra", "minecraft:plugins/crafting", inputs, Source.REI, DUST);
+
+        List<RecipeRecord> recipes = deduplicator.deduplicate(Arrays.asList(emi, jei, rei, vanilla, reiOnly));
+        assertEquals(2, recipes.size());
+        assertSame(vanilla, recipes.get(0));
+        assertEquals(Collections.singleton("crafting"), new RecipeIndex(recipes).getCategoryIds());
+    }
+
+    @Test
+    void retainsWinnerMetadataWhenCanonicalizingAndMerging() {
+        List<IngredientNode> inputs = Collections.singletonList(ingredient(LOG));
+        RecipeRecord nativeRecipe = new RecipeRecord("test:smelt", "smelting", inputs,
+                Collections.singletonList(PLANK), Collections.emptyList(), Source.NATIVE, null, null,
+                80, 125, "FE");
+        RecipeRecord jei = structural("test:smelt", "minecraft:furnace", inputs, Source.JEI, PLANK, DUST);
+
+        assertEquals("smelting", deduplicator.deduplicate(Collections.singletonList(jei)).get(0).getCategoryId());
+        RecipeRecord combined = deduplicator.deduplicate(Arrays.asList(nativeRecipe, jei)).get(0);
+        assertEquals(Arrays.asList(PLANK, DUST), combined.getOutputs());
+        assertEquals(80, combined.getDurationTicks());
+        assertEquals(125, combined.getEnergyCost());
+        assertEquals("FE", combined.getEnergyUnit());
+    }
+
     private static RecipeRecord recipe(String id, Source source, EntryKey... outputs) {
-        return structural(id, source.name(), Collections.singletonList(ingredient(LOG)), source, outputs);
+        return structural(id, source.name().toLowerCase(Locale.ROOT), Collections.singletonList(ingredient(LOG)),
+                source, outputs);
     }
 
     private static RecipeRecord structural(String id, String category, List<IngredientNode> inputs, Source source,

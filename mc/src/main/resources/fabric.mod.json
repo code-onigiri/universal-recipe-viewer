@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "universal_recipe_viewer",
+  "version": "${modVersion}",
+  "name": "Universal Recipe Viewer",
+  "description": "Multi-version recipe viewer wrapper and unified API.",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["io.github.codeonigiri.urv.mc.platform.UniversalRecipeViewerMod"]
+  },
+  "depends": {
+    "fabricloader": ">=${loaderVersion}",
+    "minecraft": "${minecraftVersion}",
+    "java": ">=${javaRelease}"
+  }
+}

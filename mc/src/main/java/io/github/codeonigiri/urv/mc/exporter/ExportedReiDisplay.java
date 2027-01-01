@@ -16,12 +16,14 @@ import java.util.Optional;
 public final class ExportedReiDisplay implements Display {
     private final CategoryIdentifier<ExportedReiDisplay> category;
     private final ResourceLocation id;
+    private final RecipeRecord recipe;
     private final DeclarativeWidgetTree layout;
     private final List<EntryIngredient> inputs;
     private final List<EntryIngredient> outputs;
 
     ExportedReiDisplay(CategoryIdentifier<ExportedReiDisplay> category, RecipeRecord recipe) {
         this.category = category;
+        this.recipe = recipe;
         this.id = ExportedRecipes.recipeId(recipe);
         this.layout = ExportedRecipes.layout(recipe);
         this.inputs = recipe.getInputs().stream().map(input -> ingredient(input.getAlternatives())).toList();
@@ -34,6 +36,7 @@ public final class ExportedReiDisplay implements Display {
     @Override public List<EntryIngredient> getOutputEntries() { return outputs; }
 
     DeclarativeWidgetTree layout() { return layout; }
+    RecipeRecord recipe() { return recipe; }
 
     static EntryIngredient ingredient(List<EntryKey> entries) {
         var builder = EntryIngredient.builder();

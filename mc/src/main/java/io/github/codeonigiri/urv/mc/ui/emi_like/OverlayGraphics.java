@@ -5,6 +5,7 @@ import io.github.codeonigiri.urv.mc.platform.PlatformStackHandle;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerBridgeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -28,6 +29,7 @@ final class OverlayGraphics {
     final List<Hit> hits = new ArrayList<>();
     private ItemStack tooltip = ItemStack.EMPTY;
     private List<Component> tooltipText = List.of();
+    private String tooltipExtra;
 
     OverlayGraphics(GuiGraphics graphics, int mouseX, int mouseY) {
         this.graphics = graphics;
@@ -68,6 +70,10 @@ final class OverlayGraphics {
     }
 
     void slot(int x, int y, EntryKey key, int color) {
+        slot(x, y, key, color, null);
+    }
+
+    void slot(int x, int y, EntryKey key, int color, String extra) {
         Rect box = new Rect(x, y, SLOT, SLOT);
         boolean hover = box.contains(mouseX, mouseY);
         fill(box, hover ? SLOT_HOVER : SLOT_BG);
@@ -79,6 +85,7 @@ final class OverlayGraphics {
         if (hover) {
             tooltip = stack;
             tooltipText = stack.isEmpty() ? List.of(Component.literal(key.getId())) : List.of();
+            tooltipExtra = extra;
         }
     }
 
@@ -104,12 +111,17 @@ final class OverlayGraphics {
     }
 
     void tooltip() {
-        if (!tooltipText.isEmpty()) graphics.renderComponentTooltip(minecraft.font, tooltipText, mouseX, mouseY);
+        if (tooltipExtra != null) {
+            var lines = new ArrayList<>(tooltip.isEmpty() ? tooltipText : Screen.getTooltipFromItem(minecraft, tooltip));
+            lines.add(Component.literal(tooltipExtra));
+            graphics.renderTooltip(minecraft.font, lines, tooltip.getTooltipImage(), mouseX, mouseY);
+        } else if (!tooltipText.isEmpty()) graphics.renderComponentTooltip(minecraft.font, tooltipText, mouseX, mouseY);
         else if (!tooltip.isEmpty()) graphics.renderTooltip(minecraft.font, tooltip, mouseX, mouseY);
     }
 
     void tooltip(List<Component> lines) {
         tooltipText = lines;
+        tooltipExtra = null;
     }
 
     record Rect(int x, int y, int width, int height) {

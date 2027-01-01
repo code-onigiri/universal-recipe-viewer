@@ -4,12 +4,16 @@ import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.ArrowWidget;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.LabelWidget;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.SlotWidget;
 import io.github.codeonigiri.urv.ir.EntryKey;
+import io.github.codeonigiri.urv.mc.platform.OutputChance;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IIngredientAcceptor;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
+import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.helpers.IGuiHelper;
+import mezz.jei.api.helpers.IJeiHelpers;
+import mezz.jei.api.ingredients.IIngredientTypeWithSubtypes;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
@@ -18,6 +22,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.material.Fluid;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -25,15 +31,17 @@ import java.util.Map;
 public final class ExportedJeiCategory implements IRecipeCategory<ExportedJeiRecipe> {
     private final ExportedRecipes.Category category;
     private final RecipeType<ExportedJeiRecipe> type;
+    private final IJeiHelpers helpers;
     private final IGuiHelper gui;
     private final IDrawable background;
     private final IDrawable icon;
     private final Map<Integer, IDrawable> arrows = new HashMap<>();
 
-    ExportedJeiCategory(ExportedRecipes.Category category, IGuiHelper gui) {
+    ExportedJeiCategory(ExportedRecipes.Category category, IJeiHelpers helpers) {
         this.category = category;
         this.type = new RecipeType<>(category.id(), ExportedJeiRecipe.class);
-        this.gui = gui;
+        this.helpers = helpers;
+        this.gui = helpers.getGuiHelper();
         this.background = gui.createBlankDrawable(category.width(), category.height());
         var stack = ExportedRecipes.item(category.definition().getIcon());
         this.icon = stack.isEmpty() ? null : gui.createDrawableIngredient(VanillaTypes.ITEM_STACK, stack);
@@ -55,7 +63,16 @@ public final class ExportedJeiCategory implements IRecipeCategory<ExportedJeiRec
             if (!(widget instanceof SlotWidget slot)) continue;
             var target = builder.addSlot(jeiRole(slot.getRole()), slot.getX() + 1, slot.getY() + 1)
                     .setBackground(gui.getSlotDrawable(), -1, -1);
-            for (var entry : slot.getAlternatives()) addIngredient(target, entry);
+            for (var entry : slot.getAlternatives()) {
+                addIngredient(target, entry);
+                if (slot.getRole() != SlotWidget.Role.OUTPUT) continue;
+                String chance = OutputChance.label(entry, recipe.recipe().getOutputs());
+                if (chance != null) {
+                    target.addRichTooltipCallback((view, tooltip) -> {
+                        if (isDisplayed(view, entry)) tooltip.add(Component.literal(chance));
+                    });
+                }
+            }
         }
         for (var role : SlotWidget.Role.values()) {
             var missing = recipe.invisibleIngredients(role);
@@ -81,6 +98,22 @@ public final class ExportedJeiCategory implements IRecipeCategory<ExportedJeiRec
             var fluid = ExportedRecipes.fluid(entry);
             if (fluid != null) target.addFluidStack(fluid, entry.getAmount());
         }
+    }
+
+    private boolean isDisplayed(IRecipeSlotView view, EntryKey entry) {
+        if (entry.getType() == EntryKey.Type.ITEM) {
+            var stack = ExportedRecipes.item(entry);
+            return !stack.isEmpty() && view.getDisplayedItemStack().filter(item -> ItemStack.matches(item, stack)).isPresent();
+        }
+        Fluid fluid = ExportedRecipes.fluid(entry);
+        return fluid != null && isDisplayedFluid(view, helpers.getPlatformFluidHelper().getFluidIngredientType(),
+                fluid, entry.getAmount());
+    }
+
+    private <T> boolean isDisplayedFluid(IRecipeSlotView view, IIngredientTypeWithSubtypes<Fluid, T> type,
+                                         Fluid fluid, long amount) {
+        return view.getDisplayedIngredient(type).filter(stack -> type.getBase(stack) == fluid
+                && helpers.getIngredientManager().getIngredientHelper(type).getAmount(stack) == amount).isPresent();
     }
 
     @Override

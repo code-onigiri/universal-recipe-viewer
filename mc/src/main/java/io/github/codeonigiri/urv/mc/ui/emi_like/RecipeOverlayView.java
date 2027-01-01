@@ -10,6 +10,7 @@ import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.SlotWidget;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.Widget;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
+import io.github.codeonigiri.urv.mc.platform.OutputChance;
 import io.github.codeonigiri.urv.mc.platform.UrvClientRuntime;
 import io.github.codeonigiri.urv.mc.ui.common.DelegateCanvas;
 import io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.Rect;
@@ -182,7 +183,7 @@ final class RecipeOverlayView {
                 : delegate == null ? null : delegate.declarative();
         if (declarative != null) {
             canvas = null;
-            renderDeclarative(ui, x, y, width, bottom, declarative);
+            renderDeclarative(ui, x, y, width, bottom, declarative, record.getOutputs());
         } else if (delegate != null) {
             var bounds = new Rect(x, y, width, Math.max(0, bottom - y - 34));
             if (canvas == null || delegate != lastLayout || !bounds.equals(lastCanvasBounds)) {
@@ -217,7 +218,8 @@ final class RecipeOverlayView {
         ui.button(new Rect(x + width - 20, bottom - 14, 20, 14), ">", false, () -> moveRecipe(1));
     }
 
-    private void renderDeclarative(OverlayGraphics ui, int x, int y, int width, int bottom, DeclarativeWidgetTree layout) {
+    private void renderDeclarative(OverlayGraphics ui, int x, int y, int width, int bottom,
+                                   DeclarativeWidgetTree layout, List<EntryKey> outputs) {
         int left = x + (width - layout.getWidth()) / 2;
         int top = y + Math.max(0, (bottom - y - 34 - layout.getHeight()) / 2);
         long ticks = System.currentTimeMillis() / 50;
@@ -232,7 +234,8 @@ final class RecipeOverlayView {
                     case OUTPUT -> ACCENT;
                     case CATALYST -> 0xFF637989;
                 };
-                ui.slot(wx, wy, key, color);
+                String chance = slot.getRole() == SlotWidget.Role.OUTPUT ? OutputChance.label(key, outputs) : null;
+                ui.slot(wx, wy, key, color, chance);
             } else if (widget instanceof ArrowWidget arrow) {
                 drawArrow(ui, wx, wy, arrow.getDurationTicks(), ticks);
             } else if (widget instanceof LabelWidget label) {

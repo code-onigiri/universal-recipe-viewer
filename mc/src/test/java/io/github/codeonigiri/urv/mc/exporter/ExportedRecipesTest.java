@@ -11,6 +11,7 @@ import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.SlotWidget.Role;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
+import io.github.codeonigiri.urv.mc.platform.OutputChance;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -31,7 +32,7 @@ class ExportedRecipesTest {
         EntryKey furnace = EntryKey.item("minecraft:furnace", 1);
         var recipe = RecipeBuilder.builder("test:recipe", "test:category")
                 .input(iron).input(gold).output(diamond).catalyst(furnace).catalyst(furnace)
-                .layout(LayoutBuilder.builder(80, 30)
+                .layout(new LayoutBuilder(80, 30)
                         .slot(0, 0, Role.INPUT, iron.withAmount(2))
                         .slot(20, 0, Role.OUTPUT, gold))
                 .build();
@@ -77,6 +78,22 @@ class ExportedRecipesTest {
         assertEquals(layout.getWidth(), category.width());
         assertEquals(layout.getHeight(), category.height());
         assertEquals("test:recipe", ExportedRecipes.recipeId(recipe).toString());
+    }
+
+    @Test
+    void showsOutputChanceForVisibleAndDeclaredEntries() {
+        EntryKey item = EntryKey.item("minecraft:gold_ingot", 1);
+        var record = RecipeBuilder.builder("test:chance", "test:category").output(item, 0.25).build();
+        assertEquals("Chance: 25%", OutputChance.label(record.getOutputs().get(0), List.of()));
+        assertEquals("Chance: 25%", OutputChance.label(item, record.getOutputs()));
+        assertNull(OutputChance.label(item.withAmount(2), record.getOutputs()));
+        assertNull(OutputChance.label(item, List.of(item, record.getOutputs().get(0))));
+        assertNull(OutputChance.label(item, List.of()));
+        assertNull(OutputChance.label(null, record.getOutputs()));
+        EntryKey invalid = new EntryKey(item.getType(), item.getId(), null, 1, Double.NaN);
+        assertNull(OutputChance.label(invalid, List.of()));
+        var fractional = RecipeBuilder.builder("test:fractional", "test:category").output(item, 0.0005).build();
+        assertEquals("Chance: 0.05%", OutputChance.label(item, fractional.getOutputs()));
     }
 
     @Test

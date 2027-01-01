@@ -13,8 +13,7 @@ public final class JeiPluginExporter {
 
     public void registerCategories(IRecipeCategoryRegistration registry) {
         categories = ExportedRecipes.categories(UrvPluginManager.getPluginData());
-        views = categories.stream().map(category -> new ExportedJeiCategory(category, registry.getJeiHelpers()
-                .getGuiHelper())).toList();
+        views = categories.stream().map(category -> new ExportedJeiCategory(category, registry.getJeiHelpers())).toList();
         for (var category : views) registry.addRecipeCategories(category);
     }
 

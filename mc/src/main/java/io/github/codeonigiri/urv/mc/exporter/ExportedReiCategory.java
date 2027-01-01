@@ -3,6 +3,7 @@ package io.github.codeonigiri.urv.mc.exporter;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.ArrowWidget;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.LabelWidget;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.SlotWidget;
+import io.github.codeonigiri.urv.mc.platform.OutputChance;
 import me.shedaniel.math.Point;
 import me.shedaniel.math.Rectangle;
 import me.shedaniel.rei.api.client.gui.Renderer;
@@ -10,6 +11,7 @@ import me.shedaniel.rei.api.client.gui.widgets.Widget;
 import me.shedaniel.rei.api.client.gui.widgets.Widgets;
 import me.shedaniel.rei.api.client.registry.display.DisplayCategory;
 import me.shedaniel.rei.api.common.category.CategoryIdentifier;
+import me.shedaniel.rei.api.common.entry.EntryIngredient;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -39,7 +41,7 @@ public final class ExportedReiCategory implements DisplayCategory<ExportedReiDis
             int y = bounds.y + 4 + widget.getY();
             if (widget instanceof SlotWidget slot) {
                 var view = Widgets.createSlot(new Point(x + 1, y + 1))
-                        .entries(ExportedReiDisplay.ingredient(slot.getAlternatives()));
+                        .entries(slotEntries(slot, display));
                 switch (slot.getRole()) {
                     case INPUT -> view.markInput();
                     case OUTPUT -> view.markOutput();
@@ -55,5 +57,17 @@ public final class ExportedReiCategory implements DisplayCategory<ExportedReiDis
             }
         }
         return widgets;
+    }
+
+    private static EntryIngredient slotEntries(SlotWidget slot, ExportedReiDisplay display) {
+        if (slot.getRole() != SlotWidget.Role.OUTPUT) return ExportedReiDisplay.ingredient(slot.getAlternatives());
+        var entries = EntryIngredient.builder();
+        for (var entry : slot.getAlternatives()) {
+            var stack = ExportedReiDisplay.stack(entry);
+            if (stack.isEmpty()) continue;
+            String chance = OutputChance.label(entry, display.recipe().getOutputs());
+            entries.add(chance == null ? stack : stack.tooltip(Component.literal(chance)));
+        }
+        return entries.build();
     }
 }

@@ -1,7 +1,12 @@
 package io.github.codeonigiri.urv.mc.platform;
 
+import io.github.codeonigiri.urv.index.IndexEntry;
 import io.github.codeonigiri.urv.index.RecipeIndex;
 import io.github.codeonigiri.urv.index.SearchIndex;
+import io.github.codeonigiri.urv.ir.EntryKey;
+import io.github.codeonigiri.urv.ir.RecipeRecord;
+import io.github.codeonigiri.urv.mc.bridge.jei.JeiBridgeState;
+import io.github.codeonigiri.urv.mc.ui.common.ViewerBridge;
 import io.github.codeonigiri.urv.mc.ui.emi_like.EmiLikeOverlay;
 import io.github.codeonigiri.urv.state.ViewerState;
 import io.github.codeonigiri.urv.tree.CraftingTreePlanner;
@@ -10,6 +15,9 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.locale.Language;
 import net.minecraft.world.item.crafting.Recipe;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -27,6 +35,7 @@ public final class UrvClientRuntime {
     private Language language;
     private boolean advancedItemTooltips;
     private Map<String, Recipe<?>> recipeSnapshot = Map.of();
+    private ViewerBridge bridge;
     private long nextRefresh;
 
     private UrvClientRuntime() {
@@ -49,21 +58,51 @@ public final class UrvClientRuntime {
         Language currentLanguage = Language.getInstance();
         boolean currentAdvancedTooltips = minecraft.options.advancedItemTooltips;
         boolean itemMetadataChanged = language != currentLanguage || advancedItemTooltips != currentAdvancedTooltips;
-        if (!newWorld && !itemMetadataChanged && time - nextRefresh < 0) return;
+        ViewerBridge currentBridge = JeiBridgeState.getBridge();
+        boolean bridgeChanged = bridge != currentBridge;
+        if (!newWorld && !itemMetadataChanged && !bridgeChanged && time - nextRefresh < 0) return;
         nextRefresh = time + 1_000_000_000L;
         VanillaRecipeCollector collector = new VanillaRecipeCollector(minecraft);
         Map<String, Recipe<?>> latest = collector.snapshot(level);
         boolean recipesChanged = newWorld || !latest.equals(recipeSnapshot);
-        if (recipesChanged) {
-            recipes = new RecipeIndex(collector.collectRecipes(level, latest));
+        if (recipesChanged || bridgeChanged || itemMetadataChanged && currentBridge != null) {
+            List<RecipeRecord> records = new ArrayList<>();
+            var bridgedIds = new HashSet<String>();
+            if (currentBridge != null) {
+                for (RecipeRecord record : currentBridge.getRecipes()) {
+                    records.add(record);
+                    if (record.getRecipeId() != null && !record.getOutputs().isEmpty()) {
+                        bridgedIds.add(record.getRecipeId());
+                    }
+                }
+            }
+            var vanilla = new LinkedHashMap<>(latest);
+            vanilla.keySet().removeAll(bridgedIds);
+            records.addAll(collector.collectRecipes(level, vanilla));
+            recipes = new RecipeIndex(records);
             planner = new CraftingTreePlanner(recipes, state);
             recipeSnapshot = latest;
         }
-        if (recipesChanged || itemMetadataChanged) {
-            itemRebuild = searchIndex.rebuildAsync(collector.collectItems());
+        if (recipesChanged || itemMetadataChanged || bridgeChanged) {
+            Map<EntryKey, IndexEntry> items = new LinkedHashMap<>();
+            for (IndexEntry item : collector.collectItems()) items.put(item.getKey().identityKey(), item);
+            if (currentBridge != null) {
+                for (IndexEntry item : currentBridge.getItems()) {
+                    items.merge(item.getKey().identityKey(), item, UrvClientRuntime::mergeIndexEntries);
+                }
+            }
+            itemRebuild = searchIndex.rebuildAsync(items.values());
             language = currentLanguage;
             advancedItemTooltips = currentAdvancedTooltips;
         }
         world = level;
+        bridge = currentBridge;
+    }
+
+    private static IndexEntry mergeIndexEntries(IndexEntry vanilla, IndexEntry jei) {
+        var aliases = new ArrayList<>(vanilla.getAliases());
+        aliases.addAll(jei.getAliases());
+        return new IndexEntry(jei.getKey(), jei.getDisplayName(), jei.getModId(), jei.getModName(),
+                jei.getTags(), jei.getTooltipLines(), aliases);
     }
 }

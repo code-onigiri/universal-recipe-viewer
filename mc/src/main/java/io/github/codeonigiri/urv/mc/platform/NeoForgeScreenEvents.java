@@ -25,7 +25,9 @@ public final class NeoForgeScreenEvents {
 
     @SubscribeEvent
     public static void release(ScreenEvent.MouseButtonReleased.Pre event) {
-        if (ClientOverlayHooks.release(event.getScreen(), event.getButton())) event.setCanceled(true);
+        if (ClientOverlayHooks.release(event.getScreen(), event.getMouseX(), event.getMouseY(), event.getButton())) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent

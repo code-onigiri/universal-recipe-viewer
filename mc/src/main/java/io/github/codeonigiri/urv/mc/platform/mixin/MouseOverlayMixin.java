@@ -23,11 +23,11 @@ abstract class MouseOverlayMixin {
     private void urvClick(long window, int button, int action, int modifiers, CallbackInfo ci) {
         Screen screen = minecraft.screen;
         if (window != minecraft.getWindow().getWindow() || minecraft.getOverlay() != null) return;
-        if (action == GLFW.GLFW_PRESS && screen != null) {
-            double x = xpos() * screen.width / minecraft.getWindow().getScreenWidth();
-            double y = ypos() * screen.height / minecraft.getWindow().getScreenHeight();
-            if (ClientOverlayHooks.click(screen, x, y, button)) ci.cancel();
-        } else if (action == GLFW.GLFW_RELEASE && ClientOverlayHooks.release(screen, button)) {
+        double x = screen == null ? 0 : xpos() * screen.width / minecraft.getWindow().getScreenWidth();
+        double y = screen == null ? 0 : ypos() * screen.height / minecraft.getWindow().getScreenHeight();
+        if (action == GLFW.GLFW_PRESS && ClientOverlayHooks.click(screen, x, y, button)) {
+            ci.cancel();
+        } else if (action == GLFW.GLFW_RELEASE && ClientOverlayHooks.release(screen, x, y, button)) {
             ci.cancel();
         }
     }

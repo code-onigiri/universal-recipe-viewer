@@ -6,10 +6,12 @@
   "description": "Multi-version recipe viewer wrapper and unified API.",
   "environment": "*",
   "entrypoints": {
-    "main": ["io.github.codeonigiri.urv.mc.platform.UniversalRecipeViewerMod"]
+    "main": ["io.github.codeonigiri.urv.mc.platform.UniversalRecipeViewerMod"],
+    "jei_mod_plugin": ["io.github.codeonigiri.urv.mc.bridge.jei.UrvJeiPlugin"]
   },
   "mixins": [
-    { "config": "universal_recipe_viewer.mixins.json", "environment": "client" }
+    { "config": "universal_recipe_viewer.mixins.json", "environment": "client" },
+    { "config": "universal_recipe_viewer.jei.mixins.json", "environment": "client" }
   ],
   "depends": {
     "fabricloader": ">=${loaderVersion}",

@@ -19,6 +19,7 @@ abstract class KeyboardOverlayMixin {
     @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
     private void urvKey(long window, int key, int scanCode, int action, int modifiers, CallbackInfo ci) {
         if (window != minecraft.getWindow().getWindow() || minecraft.getOverlay() != null) return;
+        if (key == GLFW.GLFW_KEY_F8 && action == GLFW.GLFW_REPEAT) return;
         if ((action == GLFW.GLFW_PRESS || action == GLFW.GLFW_REPEAT)
                 && ClientOverlayHooks.key(minecraft.screen, key, scanCode, modifiers)) ci.cancel();
     }

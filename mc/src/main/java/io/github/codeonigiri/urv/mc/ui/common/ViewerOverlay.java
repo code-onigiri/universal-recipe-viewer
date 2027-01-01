@@ -6,6 +6,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 public interface ViewerOverlay {
     void render(AbstractContainerScreen<?> screen, GuiGraphics graphics, int mouseX, int mouseY);
     boolean mouseClicked(AbstractContainerScreen<?> screen, double x, double y, int button);
+    void mouseReleased(AbstractContainerScreen<?> screen, double x, double y, int button);
     boolean mouseScrolled(AbstractContainerScreen<?> screen, double x, double y, double delta);
     boolean keyPressed(AbstractContainerScreen<?> screen, int key, int scanCode, int modifiers);
     boolean charTyped(AbstractContainerScreen<?> screen, int codePoint, int modifiers);

@@ -1,9 +1,11 @@
 package io.github.codeonigiri.urv.mc.ui.emi_like;
 
 import io.github.codeonigiri.urv.ir.EntryKey;
+import io.github.codeonigiri.urv.mc.bridge.jei.JeiBridgeState;
 import io.github.codeonigiri.urv.mc.platform.PlatformStackHandle;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
@@ -25,6 +27,7 @@ final class OverlayGraphics {
     final int mouseY;
     final List<Hit> hits = new ArrayList<>();
     private ItemStack tooltip = ItemStack.EMPTY;
+    private List<Component> tooltipText = List.of();
 
     OverlayGraphics(GuiGraphics graphics, int mouseX, int mouseY) {
         this.graphics = graphics;
@@ -53,11 +56,15 @@ final class OverlayGraphics {
     }
 
     void button(Rect box, String label, boolean active, Runnable action) {
+        button(box, label, active, true, action);
+    }
+
+    void button(Rect box, String label, boolean active, boolean enabled, Runnable action) {
         boolean hover = box.contains(mouseX, mouseY);
-        fill(box, hover ? SLOT_HOVER : active ? 0xFF44375E : SLOT_BG);
+        fill(box, enabled && hover ? SLOT_HOVER : active ? 0xFF44375E : SLOT_BG);
         graphics.renderOutline(box.x, box.y, box.width, box.height, active ? ACCENT : PANEL_EDGE);
-        center(label, box, TEXT);
-        hits.add(new Hit(box, null, action));
+        center(label, box, enabled ? TEXT : MUTED);
+        if (enabled) hits.add(new Hit(box, null, action));
     }
 
     void slot(int x, int y, EntryKey key, int color) {
@@ -66,11 +73,24 @@ final class OverlayGraphics {
         fill(box, hover ? SLOT_HOVER : SLOT_BG);
         graphics.renderOutline(x, y, SLOT, SLOT, color);
         if (key == null) return;
+        item(x + 1, y + 1, key);
         ItemStack stack = stack(key);
-        graphics.renderItem(stack, x + 1, y + 1);
-        graphics.renderItemDecorations(minecraft.font, stack, x + 1, y + 1);
         hits.add(new Hit(box, key, null));
-        if (hover) tooltip = stack;
+        if (hover) {
+            tooltip = stack;
+            tooltipText = stack.isEmpty() ? List.of(Component.literal(key.getId())) : List.of();
+        }
+    }
+
+    void item(int x, int y, EntryKey key) {
+        if (key.getType() == EntryKey.Type.ITEM) {
+            ItemStack stack = stack(key);
+            graphics.renderItem(stack, x, y);
+            graphics.renderItemDecorations(minecraft.font, stack, x, y);
+        } else {
+            var bridge = JeiBridgeState.getBridge();
+            if (bridge != null) bridge.drawIngredient(graphics, key, x, y);
+        }
     }
 
     ItemStack stack(EntryKey key) {
@@ -83,7 +103,12 @@ final class OverlayGraphics {
     }
 
     void tooltip() {
-        if (!tooltip.isEmpty()) graphics.renderTooltip(minecraft.font, tooltip, mouseX, mouseY);
+        if (!tooltipText.isEmpty()) graphics.renderComponentTooltip(minecraft.font, tooltipText, mouseX, mouseY);
+        else if (!tooltip.isEmpty()) graphics.renderTooltip(minecraft.font, tooltip, mouseX, mouseY);
+    }
+
+    void tooltip(List<Component> lines) {
+        tooltipText = lines;
     }
 
     record Rect(int x, int y, int width, int height) {

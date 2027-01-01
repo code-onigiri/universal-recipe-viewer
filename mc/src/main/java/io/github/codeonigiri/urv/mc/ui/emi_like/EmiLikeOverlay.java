@@ -17,6 +17,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
 import org.lwjgl.glfw.GLFW;
@@ -34,6 +35,7 @@ import static io.github.codeonigiri.urv.mc.ui.emi_like.OverlayGraphics.TEXT;
 
 public final class EmiLikeOverlay implements ViewerOverlay {
     private static final int PANEL_WIDTH = 170;
+    private static final int RECIPE_BOOK_SPACE = 149;
     private static final int MARGIN = 6;
     private static final int PADDING = 4;
 
@@ -80,7 +82,11 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         runtime.refresh(Minecraft.getInstance());
         refreshResults();
         ContainerLayout container = ContainerLayout.get(screen);
-        int leftWidth = Math.min(PANEL_WIDTH, container.left() - MARGIN * 2);
+        int leftLimit = container.left();
+        if (screen instanceof RecipeUpdateListener listener && listener.getRecipeBookComponent().isVisible()) {
+            leftLimit -= RECIPE_BOOK_SPACE;
+        }
+        int leftWidth = Math.min(PANEL_WIDTH, leftLimit - MARGIN * 2);
         int indexX = container.left() + container.width() + MARGIN;
         int indexWidth = Math.min(PANEL_WIDTH, screen.width - indexX - MARGIN);
 

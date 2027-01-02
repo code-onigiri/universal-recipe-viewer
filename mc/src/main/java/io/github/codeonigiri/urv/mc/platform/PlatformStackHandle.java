@@ -32,7 +32,7 @@ public final class PlatformStackHandle {
 
     public boolean hasMetadata() {
         //? if >=1.21 {
-        return stack.is(Items.FIREWORK_ROCKET) || !stack.getComponentsPatch().isEmpty();
+        return !stack.getComponentsPatch().isEmpty();
         //?} else {
         /*return stack.hasTag();
         *///?}
@@ -43,17 +43,27 @@ public final class PlatformStackHandle {
     }
 
     EntryKey toEntryKey(RegistryAccess registries) {
+        return toEntryKey(registries, false);
+    }
+
+    public EntryKey toConcreteEntryKey(Minecraft minecraft) {
+        return toConcreteEntryKey(minecraft.level == null ? null : minecraft.level.registryAccess());
+    }
+
+    EntryKey toConcreteEntryKey(RegistryAccess registries) {
+        return toEntryKey(registries, true);
+    }
+
+    private EntryKey toEntryKey(RegistryAccess registries, boolean concrete) {
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         String metadata = null;
-        if (hasMetadata()) {
-            //? if >=1.21 {
-            if (registries != null) {
-                metadata = new StringTagVisitor().visit(stack.copyWithCount(1).save(registries));
-            }
-            //?} else {
-            /*metadata = new StringTagVisitor().visit(stack.getTag());
-            *///?}
+        //? if >=1.21 {
+        if (registries != null && (hasMetadata() || concrete && stack.is(Items.FIREWORK_ROCKET))) {
+            metadata = new StringTagVisitor().visit(stack.copyWithCount(1).save(registries));
         }
+        //?} else {
+        /*if (hasMetadata()) metadata = new StringTagVisitor().visit(stack.getTag());
+        *///?}
         return new EntryKey(EntryKey.Type.ITEM, id.toString(), metadata, stack.getCount(), 1);
     }
 

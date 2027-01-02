@@ -3,6 +3,7 @@ package io.github.codeonigiri.urv.mc.platform;
 import io.github.codeonigiri.urv.index.RecipeIndex;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
+import io.github.codeonigiri.urv.ir.SimpleIngredientNode;
 import io.github.codeonigiri.urv.state.ViewerState;
 import io.github.codeonigiri.urv.tree.CraftingTreePlanner;
 import net.minecraft.SharedConstants;
@@ -20,6 +21,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.ArmorDyeRecipe;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
 import net.minecraft.world.item.crafting.FireworkRocketRecipe;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.ShulkerBoxColoring;
 import net.minecraft.world.item.crafting.TippedArrowRecipe;
@@ -38,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class VanillaLazyRecipeResolverTest {
     private static RecipeIndex index;
+    private static RegistryAccess registries;
 
     @BeforeAll
     static void prepare() throws ReflectiveOperationException {
@@ -55,7 +58,7 @@ class VanillaLazyRecipeResolverTest {
         BuiltInRegistries.ITEM.bindTags(tags);
         var recipes = List.<Recipe<?>>of(makeRecipe(ArmorDyeRecipe.class), makeRecipe(FireworkRocketRecipe.class),
                 makeRecipe(TippedArrowRecipe.class), makeRecipe(ShulkerBoxColoring.class));
-        var registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
+        registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
         index = new RecipeIndex(List.of(), new VanillaLazyRecipeResolver(null, registries, recipes));
     }
 
@@ -108,6 +111,22 @@ class VanillaLazyRecipeResolverTest {
         assertEquals(1, exact.size());
         assertEquals(output, result(exact.get(0)));
         assertEquals(3, countInputs(exact.get(0), item("gunpowder")));
+    }
+
+    @Test
+    void findsItemOnlyRocketIngredientsFromTheCatalogAndAnyFlight() {
+        var rocket = item("firework_rocket");
+        var ingredient = Ingredient.of(Items.FIREWORK_ROCKET);
+        var alternatives = Arrays.stream(ingredient.getItems())
+                .map(stack -> new PlatformStackHandle(stack).toEntryKey(registries)).toList();
+        var recipe = new RecipeRecord("test:rocket_ingredient", "crafting",
+                List.of(new SimpleIngredientNode(alternatives)), List.of(item("paper")), List.of(),
+                RecipeRecord.Source.NATIVE, null, null);
+        var uses = new RecipeIndex(List.of(recipe));
+        assertEquals(List.of(recipe), uses.getUsesForInput(rocket));
+        for (var variant : index.getRecipesForOutput(rocket)) {
+            assertEquals(List.of(recipe), uses.getUsesForInput(result(variant)));
+        }
     }
 
     @Test

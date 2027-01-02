@@ -482,7 +482,7 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         if (hit != null && hit.key() != null) return hit.key();
         if (modal != null) return modal.hovered(x, y);
         Slot slot = ContainerLayout.hoveredSlot(screen);
-        return slot == null || !slot.hasItem() ? null : new PlatformStackHandle(slot.getItem()).toEntryKey(minecraft);
+        return slot == null || !slot.hasItem() ? null : new PlatformStackHandle(slot.getItem()).toConcreteEntryKey(minecraft);
     }
 
     private static double mouseX(AbstractContainerScreen<?> screen) {

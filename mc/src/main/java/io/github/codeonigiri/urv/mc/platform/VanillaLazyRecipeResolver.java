@@ -273,7 +273,7 @@ final class VanillaLazyRecipeResolver implements LazyRecipeResolver {
                 if (!entries.isEmpty()) inputs.add(new SimpleIngredientNode(entries));
                 widgets.add(new SlotWidget(i % 3 * 20, i / 3 * 20, Role.INPUT, entries));
             }
-            List<EntryKey> outputs = List.of(entry(result));
+            List<EntryKey> outputs = List.of(new PlatformStackHandle(result).toConcreteEntryKey(registries));
             widgets.add(new ArrowWidget(68, 21, 0));
             widgets.add(new SlotWidget(95, 20, Role.OUTPUT, outputs));
             widgets.add(new SlotWidget(95, 42, Role.CATALYST, CATALYSTS));

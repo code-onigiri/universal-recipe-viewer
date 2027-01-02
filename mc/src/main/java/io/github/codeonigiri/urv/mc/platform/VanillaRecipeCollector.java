@@ -15,7 +15,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.language.ClientLanguage;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import net.minecraft.world.item.crafting.BlastingRecipe;
 import net.minecraft.world.item.crafting.CampfireCookingRecipe;
@@ -64,9 +63,7 @@ public final class VanillaRecipeCollector {
         for (ItemStack stack : itemStacks()) {
             PlatformStackHandle handle = new PlatformStackHandle(stack);
             String description = stack.getDescriptionId();
-            EntryKey key = handle.toEntryKey(minecraft);
-            if (stack.is(Items.FIREWORK_ROCKET)) key = key.baseIdentityKey();
-            entries.add(new IndexEntry(key, handle.displayName(), handle.modId(),
+            entries.add(new IndexEntry(handle.toEntryKey(minecraft), handle.displayName(), handle.modId(),
                     handle.modName(), handle.tags(), handle.tooltipLines(minecraft),
                     List.of(english.getOrDefault(description, ""), japanese.getOrDefault(description, ""))));
         }

@@ -18,8 +18,12 @@ public final class FluidAmounts {
     }
 
     static EntryKey fromNative(String id, String metadata, long amount, double chance, long scale) {
-        EntryKey key = EntryKey.of(EntryDomain.FLUID, id, metadata, amount, chance);
-        return amount % scale == 0 ? key.withAmount(amount / scale) : key.withUnit(DROPLET);
+        long millibuckets = 0;
+        if (amount > 0) {
+            long rounded = amount / scale + (amount % scale >= scale - scale / 2 ? 1 : 0);
+            millibuckets = Math.max(1, rounded);
+        }
+        return EntryKey.of(EntryDomain.FLUID, id, metadata, millibuckets, chance);
     }
 
     public static long toNative(EntryKey key) {

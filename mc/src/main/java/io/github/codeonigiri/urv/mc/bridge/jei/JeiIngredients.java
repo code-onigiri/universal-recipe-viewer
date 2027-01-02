@@ -51,7 +51,7 @@ final class JeiIngredients {
         *///?}
         boolean fluid = typed.getType() == runtime.getJeiHelpers().getPlatformFluidHelper().getFluidIngredientType();
         String typeId = typed.getType().getUid();
-        String metadata = uid.equals(id) ? null : typeId + ":" + uid;
+        String metadata = JeiIngredientUid.metadata(typeId, id, uid, fluid);
         long amount = helper.getAmount(value);
         return fluid ? FluidAmounts.fromNative(id, metadata, amount, 1)
                 : EntryKey.of(BridgeIngredientDomains.classify(typeId, id), id, metadata, amount, 1);

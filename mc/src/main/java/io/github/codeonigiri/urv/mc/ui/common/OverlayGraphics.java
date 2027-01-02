@@ -111,6 +111,23 @@ public final class OverlayGraphics {
         hits.add(new Hit(box, null, action));
     }
 
+    public void recipeTab(Rect box, EntryKey icon, String title, boolean active, Runnable action) {
+        boolean hovered = box.contains(mouseX, mouseY);
+        Rect face = active ? new Rect(box.x, box.y, box.width, box.height + 6) : box;
+        raised(face, active ? PANEL : hovered ? HOVER : PANEL, 2, BLACK, false);
+        if (active) fill(new Rect(box.x, box.y + box.height, box.width, 6), PANEL);
+        if (icon != null) item(box.x + (box.width - 16) / 2, box.y + (box.height - 16) / 2, icon);
+        else center(title.substring(0, title.offsetByCodePoints(0, Math.min(3, title.codePointCount(0, title.length())))),
+                box, TEXT);
+        hits.add(new Hit(box, null, action));
+        if (hovered) tooltip(List.of(Component.literal(title)));
+    }
+
+    public void recipeSidebar(Rect box) {
+        panel(box);
+        fill(new Rect(box.x + box.width - 6, box.y + 3, 6, box.height - 6), PANEL);
+    }
+
     public void slot(int x, int y, EntryKey key) {
         slot(x, y, key, null);
     }

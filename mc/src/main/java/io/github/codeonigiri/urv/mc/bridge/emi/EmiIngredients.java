@@ -60,7 +60,7 @@ final class EmiIngredients {
         if (stack == null) stack = recipeStacks.get(key.identityKey());
         if (stack == null) return EmiStack.EMPTY;
         long amount = stack.getKey() instanceof Fluid ? FluidAmounts.toNative(key) : key.getAmount();
-        return amount <= 0 ? EmiStack.EMPTY : stack.copy().setAmount(amount);
+        return amount > 0 ? stack.copy().setAmount(amount) : stack.copy();
     }
 
     List<IndexEntry> collect() {

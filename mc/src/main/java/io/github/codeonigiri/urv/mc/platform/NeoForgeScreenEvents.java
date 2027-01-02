@@ -1,14 +1,27 @@
 //? if neoforge {
 /*package io.github.codeonigiri.urv.mc.platform;
 
+import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.event.GameShuttingDownEvent;
 
 @EventBusSubscriber(modid = "universal_recipe_viewer", value = Dist.CLIENT)
 public final class NeoForgeScreenEvents {
     private NeoForgeScreenEvents() {
+    }
+
+    @SubscribeEvent
+    public static void tick(ClientTickEvent.Post event) {
+        UrvClientRuntime.get().updatePersistence(Minecraft.getInstance());
+    }
+
+    @SubscribeEvent
+    public static void shutdown(GameShuttingDownEvent event) {
+        UrvClientRuntime.get().flushPersistence();
     }
 
     @SubscribeEvent

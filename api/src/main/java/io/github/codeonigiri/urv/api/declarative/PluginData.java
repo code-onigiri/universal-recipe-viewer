@@ -13,15 +13,23 @@ public final class PluginData {
     private final List<EntryDomain> domains;
     private final List<RecipeRecord> recipes;
     private final List<TransferDefinition> transfers;
+    private final List<ExclusionZoneDefinition> exclusionZones;
+    private final List<GhostSlotDefinition> ghostSlots;
+    private final List<ClickAreaDefinition> clickAreas;
     private final List<SandboxFailure> failures;
 
     PluginData(List<CategoryDefinition> categories, List<RecipeRecord> recipes,
-               List<TransferDefinition> transfers, List<SandboxFailure> failures, List<EntryDomain> domains) {
+               List<TransferDefinition> transfers, List<SandboxFailure> failures, List<EntryDomain> domains,
+               List<ExclusionZoneDefinition> exclusionZones, List<GhostSlotDefinition> ghostSlots,
+               List<ClickAreaDefinition> clickAreas) {
         this.categories = immutableCopy(categories);
         this.recipes = immutableCopy(recipes);
         this.transfers = immutableCopy(transfers);
         this.failures = immutableCopy(failures);
         this.domains = immutableCopy(domains);
+        this.exclusionZones = immutableCopy(exclusionZones);
+        this.ghostSlots = immutableCopy(ghostSlots);
+        this.clickAreas = immutableCopy(clickAreas);
     }
 
     public List<CategoryDefinition> getCategories() { return categories; }
@@ -29,6 +37,9 @@ public final class PluginData {
     public List<TransferDefinition> getTransfers() { return transfers; }
     public List<SandboxFailure> getFailures() { return failures; }
     public List<EntryDomain> getDomains() { return domains; }
+    public List<ExclusionZoneDefinition> getExclusionZones() { return exclusionZones; }
+    public List<GhostSlotDefinition> getGhostSlots() { return ghostSlots; }
+    public List<ClickAreaDefinition> getClickAreas() { return clickAreas; }
 
     private static <T> List<T> immutableCopy(List<T> items) {
         return Collections.unmodifiableList(new ArrayList<>(items));

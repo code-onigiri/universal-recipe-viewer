@@ -5,6 +5,8 @@ import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
 import io.github.codeonigiri.urv.mc.ui.common.DelegateCanvas;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerBridge;
+import io.github.codeonigiri.urv.spi.GuiRect;
+import io.github.codeonigiri.urv.spi.RecipeClickArea;
 import me.shedaniel.math.Point;
 import me.shedaniel.math.Rectangle;
 import me.shedaniel.rei.api.client.gui.drag.DraggedAcceptorResult;
@@ -12,6 +14,7 @@ import me.shedaniel.rei.api.client.gui.drag.DraggableStack;
 import me.shedaniel.rei.api.client.gui.drag.DraggingContext;
 import me.shedaniel.rei.api.client.gui.drag.component.DraggableComponent;
 import me.shedaniel.rei.api.client.gui.drag.component.DraggableComponentVisitor;
+import me.shedaniel.rei.api.client.registry.screen.ClickArea;
 import me.shedaniel.rei.api.client.registry.screen.ScreenRegistry;
 import me.shedaniel.rei.api.client.registry.transfer.TransferHandler;
 import me.shedaniel.rei.api.client.registry.transfer.TransferHandlerRegistry;
@@ -25,6 +28,7 @@ import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -43,6 +47,43 @@ final class ReiScreenBridge implements ViewerBridge {
     @Override public Object contentVersion() { return ready() ? version : null; }
     @Override public Iterable<RecipeRecord> getRecipes() { return ready() ? recipes.getRecipes() : List.of(); }
     @Override public List<IndexEntry> getItems() { return ready() ? ingredients.collect() : List.of(); }
+
+    @Override
+    public List<RecipeClickArea> clickAreas(AbstractContainerScreen<?> screen, double x, double y) {
+        GuiRect point = new GuiRect((int) Math.floor(x), (int) Math.floor(y), 1, 1);
+        List<String> categories = new ArrayList<>();
+        for (var result : clickResults(screen, x, y)) {
+            result.getCategories().forEach(id -> categories.add(id.getIdentifier().toString()));
+        }
+        return categories.isEmpty() ? List.of() : List.of(new RecipeClickArea(point, categories));
+    }
+
+    @Override
+    public List<Component> clickAreaTooltip(AbstractContainerScreen<?> screen, double x, double y) {
+        for (var result : clickResults(screen, x, y)) {
+            if (result.getCategories().findAny().isEmpty()) continue;
+            Component[] tooltip = result.getTooltips();
+            return tooltip == null || tooltip.length == 0
+                    ? List.of(Component.literal("Show Recipes")) : Arrays.asList(tooltip);
+        }
+        return List.of();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends AbstractContainerScreen<?>> List<ClickArea.Result> clickResults(T screen, double x, double y) {
+        if (!ready()) return List.of();
+        try {
+            Point point = new Point((int) Math.floor(x), (int) Math.floor(y));
+            return ScreenRegistry.getInstance().evaluateClickArea((Class<T>) screen.getClass(),
+                    new ClickArea.ClickAreaContext<T>() {
+                        @Override public T getScreen() { return screen; }
+                        @Override public Point getMousePosition() { return point; }
+                    });
+        } catch (RuntimeException | LinkageError error) {
+            ReiRecipeSource.LOGGER.warn("Could not query REI recipe click areas", error);
+            return List.of();
+        }
+    }
 
     @Override
     public boolean drawIngredient(GuiGraphics graphics, EntryKey key, int x, int y) {

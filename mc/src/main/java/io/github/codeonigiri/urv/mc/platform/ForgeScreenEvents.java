@@ -1,14 +1,27 @@
 //? if forge {
 /*package io.github.codeonigiri.urv.mc.platform;
 
+import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ScreenEvent;
+import net.minecraftforge.event.GameShuttingDownEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = "universal_recipe_viewer", value = Dist.CLIENT)
 public final class ForgeScreenEvents {
     private ForgeScreenEvents() {
+    }
+
+    @SubscribeEvent
+    public static void tick(TickEvent.ClientTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) UrvClientRuntime.get().updatePersistence(Minecraft.getInstance());
+    }
+
+    @SubscribeEvent
+    public static void shutdown(GameShuttingDownEvent event) {
+        UrvClientRuntime.get().flushPersistence();
     }
 
     @SubscribeEvent

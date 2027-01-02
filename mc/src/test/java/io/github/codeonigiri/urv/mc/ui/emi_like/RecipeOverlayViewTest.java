@@ -1,16 +1,41 @@
 package io.github.codeonigiri.urv.mc.ui.emi_like;
 
+import io.github.codeonigiri.urv.api.declarative.RecipeBuilder;
+import io.github.codeonigiri.urv.index.RecipeIndex;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.mc.ui.emi_like.RecipeOverlayView.RecipePage;
+import io.github.codeonigiri.urv.spi.GuiRect;
+import io.github.codeonigiri.urv.spi.RecipeClickArea;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RecipeOverlayViewTest {
+    @Test
+    void selectsHitAreaWithAnIndexedCategoryAndOpensAllRequestedAliases() {
+        var furnace = RecipeBuilder.builder("test:smelting", "minecraft:smelting").build();
+        var reiFurnace = RecipeBuilder.builder("test:rei_smelting", "minecraft:plugins/smelting").build();
+        var crusher = RecipeBuilder.builder("test:crushing", "test:crusher").build();
+        var index = new RecipeIndex(List.of(furnace, reiFurnace, crusher));
+        var bounds = new GuiRect(50, 25, 12, 4);
+        var missing = new RecipeClickArea(bounds, List.of("test:missing"));
+        var valid = new RecipeClickArea(bounds, List.of("test:crusher", "EMI:SMELTING", "minecraft:furnace"));
+        assertSame(valid, RecipeOverlayView.findClickArea(index, List.of(missing, valid), 55.5, 28));
+        var opened = RecipeOverlayView.findCategories(index, valid.getCategoryIds());
+        assertEquals(List.of("test:crusher", "smelting"), List.copyOf(opened.keySet()));
+        assertEquals(List.of(crusher), opened.get("test:crusher"));
+        assertEquals(List.of(furnace, reiFurnace), opened.get("smelting"));
+        assertNull(RecipeOverlayView.findClickArea(index, List.of(valid), 62, 28));
+        assertNull(RecipeOverlayView.findClickArea(index, List.of(missing), 55, 28));
+        assertNull(RecipeOverlayView.findClickArea(index, List.of(), 55, 28));
+        assertTrue(RecipeOverlayView.findCategories(new RecipeIndex(List.of()), valid.getCategoryIds()).isEmpty());
+    }
+
     @Test
     void keepsTabsBelowWorkspaceAndPanelAboveTheBottomOnShortScreens() {
         int panelHeight = RecipeOverlayView.availablePanelHeight(240, 20);

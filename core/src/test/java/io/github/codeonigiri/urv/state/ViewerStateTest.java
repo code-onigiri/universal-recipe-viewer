@@ -98,4 +98,96 @@ class ViewerStateTest {
         assertEquals(ViewerMode.WORKSPACE, state.getMode());
         assertEquals("#plank", state.getSearchQuery());
     }
+
+    @Test
+    void snapshotReplacesPersistedFieldsAndLeavesTransientFieldsAlone() {
+        state.addFavorite(a);
+        state.addFavorite(b);
+        state.pinTree(b, 24);
+        state.setDefaultRecipe(a, "recipe-a");
+        state.pinComparisonRecipe("recipe-b");
+        state.setMode(ViewerMode.WORKSPACE);
+        state.setWorkspaceComparing(true);
+        state.setFlowchartPan(-21.5, 30);
+        state.setFlowchartZoom(1.25);
+        ViewerStateSnapshot snapshot = state.snapshot();
+        assertThrows(UnsupportedOperationException.class, () -> snapshot.getFavorites().clear());
+        assertThrows(UnsupportedOperationException.class, () -> snapshot.getComparisonRecipes().clear());
+        assertThrows(UnsupportedOperationException.class, () -> state.getDefaultRecipes().clear());
+        state.toggleFavorite(a);
+        state.setDefaultRecipe(a, "other");
+        state.setSearchQuery("transient");
+        state.pushHistory(b, true);
+
+        state.restore(snapshot);
+        assertEquals(Arrays.asList(a, b), state.getFavorites());
+        assertEquals(b, state.getPinnedTarget());
+        assertEquals(24, state.getBatchSize());
+        assertEquals(Collections.singletonMap(a, "recipe-a"), state.getDefaultRecipes());
+        assertEquals(Collections.singletonList("recipe-b"), state.getComparisonRecipes());
+        assertEquals(ViewerMode.WORKSPACE, state.getMode());
+        assertTrue(state.isWorkspaceComparing());
+        assertEquals(-21.5, state.getFlowchartPanX());
+        assertEquals(30, state.getFlowchartPanY());
+        assertEquals(1.25, state.getFlowchartZoom());
+        assertEquals("transient", state.getSearchQuery());
+        assertEquals(b, state.getCurrentVisit().getTarget());
+
+        state.restore(null);
+        assertTrue(state.getFavorites().isEmpty());
+        assertNull(state.getPinnedTarget());
+        assertEquals(1, state.getBatchSize());
+        assertTrue(state.getDefaultRecipes().isEmpty());
+        assertTrue(state.getComparisonRecipes().isEmpty());
+        assertEquals(ViewerMode.EMI_LIKE, state.getMode());
+        assertFalse(state.isWorkspaceComparing());
+        assertEquals(0, state.getFlowchartPanX());
+        assertEquals(0, state.getFlowchartPanY());
+        assertEquals(1, state.getFlowchartZoom());
+    }
+
+    @Test
+    void stateRevisionOnlyChangesForPersistedMutations() {
+        assertEquals(0, state.getStateRevision());
+        assertRevisionChange(() -> state.addFavorite(a));
+        assertRevisionChange(() -> state.removeFavorite(a));
+        assertRevisionChange(() -> state.pinTree(a, 5));
+        assertRevisionChange(() -> state.setBatchSize(8));
+        assertRevisionChange(() -> state.unpinTree());
+        assertRevisionChange(() -> state.setDefaultRecipe(a, "recipe"));
+        assertRevisionChange(() -> state.pinComparisonRecipe("recipe"));
+        assertRevisionChange(() -> state.unpinComparisonRecipe("recipe"));
+        assertRevisionChange(() -> state.pinComparisonRecipe("other"));
+        assertRevisionChange(() -> state.clearComparisonRecipes());
+        assertRevisionChange(() -> state.setMode(ViewerMode.WORKSPACE));
+        assertRevisionChange(() -> state.setWorkspaceComparing(true));
+        assertRevisionChange(() -> state.setFlowchartPan(12, 15));
+        assertRevisionChange(() -> state.setFlowchartZoom(2));
+        long revision = state.getStateRevision();
+        state.removeFavorite(a);
+        state.unpinTree();
+        state.setBatchSize(8);
+        state.setDefaultRecipe(a, "recipe");
+        state.clearComparisonRecipes();
+        state.setMode(ViewerMode.WORKSPACE);
+        state.setWorkspaceComparing(true);
+        state.setFlowchartPan(12, 15);
+        state.setFlowchartZoom(2);
+        state.setSearchQuery("query");
+        state.pushHistory(b, true);
+        state.restore(state.snapshot());
+        assertThrows(IllegalArgumentException.class, () -> state.pinTree(b, 0));
+        assertThrows(IllegalArgumentException.class, () -> state.setFlowchartPan(Double.POSITIVE_INFINITY, 0));
+        assertThrows(IllegalArgumentException.class, () -> state.setFlowchartZoom(0));
+        assertEquals(revision, state.getStateRevision());
+        assertEquals(1, state.getDefaultRecipeRevision());
+        assertRevisionChange(() -> state.restore(ViewerStateSnapshot.empty()));
+        assertEquals(2, state.getDefaultRecipeRevision());
+    }
+
+    private void assertRevisionChange(Runnable mutation) {
+        long before = state.getStateRevision();
+        mutation.run();
+        assertEquals(before + 1, state.getStateRevision());
+    }
 }

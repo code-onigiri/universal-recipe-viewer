@@ -110,7 +110,8 @@ public final class UrvClientRuntime {
             List<RecipeRecord> records = new ArrayList<>(currentPlugins.getRecipes());
             records.addAll(collectRecipes("Vanilla", () -> collector.collectRecipes(level, latest)));
             currentBridges.forEach((source, bridge) -> records.addAll(collectRecipes(source.name(), bridge)));
-            recipes = new RecipeIndex(deduplicator.deduplicate(records));
+            recipes = new RecipeIndex(deduplicator.deduplicate(records),
+                    new VanillaLazyRecipeResolver(level, level.registryAccess(), latest.values()));
             planner = new CraftingTreePlanner(recipes, state, PRIORITY);
             recipeSnapshot = latest;
         }

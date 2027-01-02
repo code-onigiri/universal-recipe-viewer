@@ -3,6 +3,7 @@ package io.github.codeonigiri.urv.index;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.IngredientNode;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
+import io.github.codeonigiri.urv.spi.LazyRecipeResolver;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -18,8 +19,14 @@ public final class RecipeIndex {
     private final Map<EntryKey, List<RecipeRecord>> inputs = new LinkedHashMap<>();
     private final Map<EntryKey, List<RecipeRecord>> catalysts = new LinkedHashMap<>();
     private final Map<String, List<RecipeRecord>> categories = new LinkedHashMap<>();
+    private final LazyRecipeResolver lazyResolver;
 
     public RecipeIndex(Collection<RecipeRecord> recipes) {
+        this(recipes, (key, direction) -> Collections.emptyList());
+    }
+
+    public RecipeIndex(Collection<RecipeRecord> recipes, LazyRecipeResolver lazyResolver) {
+        this.lazyResolver = lazyResolver;
         for (RecipeRecord recipe : recipes) {
             Set<EntryKey> alternatives = new LinkedHashSet<>();
             for (IngredientNode input : recipe.getInputs()) alternatives.addAll(identities(input.getAlternatives()));
@@ -46,11 +53,21 @@ public final class RecipeIndex {
     }
 
     public List<RecipeRecord> getRecipesForOutput(EntryKey key) {
-        return lookupWithBase(outputs, key);
+        return lookupWithLazy(outputs, key, LazyRecipeResolver.Direction.OUTPUT);
     }
 
     public List<RecipeRecord> getUsesForInput(EntryKey key) {
-        return lookupWithBase(inputs, key);
+        return lookupWithLazy(inputs, key, LazyRecipeResolver.Direction.INPUT);
+    }
+
+    private List<RecipeRecord> lookupWithLazy(Map<EntryKey, List<RecipeRecord>> index, EntryKey key,
+                                              LazyRecipeResolver.Direction direction) {
+        List<RecipeRecord> indexed = lookupWithBase(index, key);
+        List<RecipeRecord> resolved = lazyResolver.resolve(key.identityKey(), direction);
+        if (resolved.isEmpty()) return indexed;
+        Set<RecipeRecord> merged = new LinkedHashSet<>(indexed);
+        merged.addAll(resolved);
+        return Collections.unmodifiableList(new ArrayList<>(merged));
     }
 
     private static List<RecipeRecord> lookupWithBase(Map<EntryKey, List<RecipeRecord>> index, EntryKey key) {

@@ -30,6 +30,13 @@ controls in the standard URV overlay:
 | **Esc** | Close the recipe panel or cancel an active ghost drag; leave the search field if focused |
 | **F8** | Switch between URV and the native viewer UI when a bridge is active |
 
+URV shows on-demand crafting examples for leather dyeing, firework rockets,
+tipped arrows, and shulker box coloring. Open a recipe from the item list to
+browse examples, or inspect a stack in your inventory to look up its specific
+color, rocket configuration, or potion. Arbitrary mixtures of leather dyes
+aren't reverse-searched; exact leather colors are matched against single dyes
+and two-dye mixes.
+
 ## Supported versions and bridges
 
 Download the JAR for your Minecraft version and loader from

@@ -4,8 +4,10 @@ import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.IngredientNode;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
 import io.github.codeonigiri.urv.ir.SimpleIngredientNode;
+import io.github.codeonigiri.urv.spi.LazyRecipeResolver.Direction;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -16,6 +18,33 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RecipeIndexTest {
+    @Test
+    void resolvesTheRequestedIdentityOnDemandWithoutIndexingVariants() {
+        EntryKey input = EntryKey.item("input", 1);
+        EntryKey tagged = new EntryKey(EntryKey.Type.ITEM, "output", "variant", 1, 1);
+        EntryKey catalyst = EntryKey.item("catalyst", 1);
+        RecipeRecord indexed = recipe("indexed", tagged.baseIdentityKey());
+        RecipeRecord resolved = new RecipeRecord(null, "dynamic", Collections.singletonList(
+                new SimpleIngredientNode(Collections.singletonList(input))), Collections.singletonList(tagged),
+                Collections.singletonList(catalyst), RecipeRecord.Source.NATIVE, null, null);
+        List<Direction> calls = new ArrayList<>();
+        RecipeIndex index = new RecipeIndex(Collections.singletonList(indexed), (key, direction) -> {
+            calls.add(direction);
+            return (direction == Direction.OUTPUT ? tagged : input).equals(key)
+                    ? Collections.singletonList(resolved) : Collections.emptyList();
+        });
+        assertEquals(Collections.singleton("crafting"), index.getCategoryIds());
+        assertTrue(index.getRecipesForCatalyst(catalyst).isEmpty());
+        assertTrue(calls.isEmpty());
+        List<RecipeRecord> results = index.getRecipesForOutput(tagged.withAmount(3));
+        assertEquals(Arrays.asList(indexed, resolved), results);
+        assertThrows(UnsupportedOperationException.class, results::clear);
+        assertEquals(Collections.singletonList(resolved), index.getUsesForInput(input));
+        assertEquals(Arrays.asList(Direction.OUTPUT, Direction.INPUT), calls);
+        assertTrue(index.getRecipesByCategory("dynamic").isEmpty());
+        assertTrue(index.getRecipesForCatalyst(catalyst).isEmpty());
+    }
+
     @Test
     void includesUntaggedMatchesWithoutDuplicates() {
         EntryKey base = EntryKey.item("tool", 1);

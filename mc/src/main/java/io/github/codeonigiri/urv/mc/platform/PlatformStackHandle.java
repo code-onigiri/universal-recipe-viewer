@@ -4,12 +4,14 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.StringTagVisitor;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 import java.util.List;
 
@@ -37,21 +39,39 @@ public final class PlatformStackHandle {
     }
 
     public EntryKey toEntryKey(Minecraft minecraft) {
+        return toEntryKey(minecraft.level == null ? null : minecraft.level.registryAccess());
+    }
+
+    EntryKey toEntryKey(RegistryAccess registries) {
+        return toEntryKey(registries, false);
+    }
+
+    public EntryKey toConcreteEntryKey(Minecraft minecraft) {
+        return toConcreteEntryKey(minecraft.level == null ? null : minecraft.level.registryAccess());
+    }
+
+    EntryKey toConcreteEntryKey(RegistryAccess registries) {
+        return toEntryKey(registries, true);
+    }
+
+    private EntryKey toEntryKey(RegistryAccess registries, boolean concrete) {
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         String metadata = null;
-        if (hasMetadata()) {
-            //? if >=1.21 {
-            if (minecraft.level != null) {
-                metadata = new StringTagVisitor().visit(stack.copyWithCount(1).save(minecraft.level.registryAccess()));
-            }
-            //?} else {
-            /*metadata = new StringTagVisitor().visit(stack.getTag());
-            *///?}
+        //? if >=1.21 {
+        if (registries != null && (hasMetadata() || concrete && stack.is(Items.FIREWORK_ROCKET))) {
+            metadata = new StringTagVisitor().visit(stack.copyWithCount(1).save(registries));
         }
+        //?} else {
+        /*if (hasMetadata()) metadata = new StringTagVisitor().visit(stack.getTag());
+        *///?}
         return new EntryKey(EntryKey.Type.ITEM, id.toString(), metadata, stack.getCount(), 1);
     }
 
     public static ItemStack fromEntryKey(EntryKey key, Minecraft minecraft) {
+        return fromEntryKey(key, minecraft.level == null ? null : minecraft.level.registryAccess());
+    }
+
+    static ItemStack fromEntryKey(EntryKey key, RegistryAccess registries) {
         if (key.getType() != EntryKey.Type.ITEM || key.getAmount() <= 0) return ItemStack.EMPTY;
         ResourceLocation id = ResourceLocation.tryParse(key.getId());
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return ItemStack.EMPTY;
@@ -61,8 +81,9 @@ public final class PlatformStackHandle {
             try {
                 var tag = TagParser.parseTag(key.getCanonicalTagHash());
                 //? if >=1.21 {
-                if (minecraft.level == null) return ItemStack.EMPTY;
-                stack = ItemStack.parse(minecraft.level.registryAccess(), tag).orElse(ItemStack.EMPTY);
+                if (registries == null) return ItemStack.EMPTY;
+                stack = ItemStack.parse(registries, tag).orElse(ItemStack.EMPTY);
+                if (!stack.is(BuiltInRegistries.ITEM.get(id))) return ItemStack.EMPTY;
                 stack.setCount(count);
                 //?} else {
                 /*stack.setTag(tag);

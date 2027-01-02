@@ -120,8 +120,10 @@ dependencies {
     val architectury = "dev.architectury:architectury-$loader:${if (javaRelease == 17) "9.0.7" else "13.0.6"}"
     modCompileOnly(rei) { isTransitive = false }
     modCompileOnly(architectury) { isTransitive = false }
-    compileOnly("me.shedaniel.cloth:basic-math:0.6.1") { isTransitive = false }
+    val reiMath = "me.shedaniel.cloth:basic-math:0.6.1"
+    compileOnly(reiMath) { isTransitive = false }
     if (withReiRuntime.get()) {
+        runtimeOnly(reiMath) { isTransitive = false }
         modLocalRuntime(rei) { isTransitive = false }
         modLocalRuntime(architectury) { isTransitive = false }
         val clothVersion = if (javaRelease == 17) "11.0.99" else "15.0.130"

@@ -99,7 +99,7 @@ final class FlowchartView {
         ui.button(new Rect(tools + 62, y, 38, 16), "Reset", false, this::resetCamera);
     }
 
-    private void updatePlan(EntryKey nextTarget) {
+    void updatePlan(EntryKey nextTarget) {
         boolean targetChanged = !Objects.equals(target, nextTarget);
         var next = runtime.getPlanner();
         long nextBatch = state.getBatchSize();
@@ -112,7 +112,7 @@ final class FlowchartView {
             scopeRevision = nextScopeRevision;
             rawScroll = 0;
             surplusScroll = 0;
-        } else if (targetChanged) resetCamera();
+        } else if (targetChanged && target != null && nextTarget != null) resetCamera();
         target = nextTarget;
         planner = next;
         batch = nextBatch;

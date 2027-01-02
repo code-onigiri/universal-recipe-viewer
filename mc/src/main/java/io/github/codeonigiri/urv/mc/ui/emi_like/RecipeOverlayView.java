@@ -105,12 +105,12 @@ final class RecipeOverlayView {
         return visit.getTarget();
     }
 
-    void render(OverlayGraphics ui, AbstractContainerScreen<?> screen) {
+    void render(OverlayGraphics ui, AbstractContainerScreen<?> screen, int topInset) {
         syncRecipes();
         int width = screen.width;
         int height = screen.height;
         ui.fill(new Rect(0, 0, width, height), BACKDROP);
-        int availableHeight = height - TAB_SIZE - 2 * PANEL_PADDING;
+        int availableHeight = availablePanelHeight(height, topInset);
         int bodyHeight = availableHeight - HEADER_HEIGHT - PANEL_PADDING;
         if (width < 48 + 2 * TAB_STEP || bodyHeight < ACTION_HEIGHT + 1) {
             canvases = List.of();
@@ -122,7 +122,7 @@ final class RecipeOverlayView {
         int panelHeight = tree ? Math.min(availableHeight, 204)
                 : Math.min(availableHeight, Math.max(HEADER_HEIGHT + PANEL_PADDING + Math.max(42, recipeHeight),
                 HEADER_HEIGHT + PANEL_PADDING + SLOT * activeCatalysts.size() + 8));
-        Rect box = new Rect((width - panelWidth) / 2, (height - panelHeight + TAB_SIZE) / 2,
+        Rect box = new Rect((width - panelWidth) / 2, panelTop(height, panelHeight, topInset),
                 panelWidth, panelHeight);
         ui.panel(box);
         renderTabs(ui, box);
@@ -154,6 +154,18 @@ final class RecipeOverlayView {
                 pages.size() > 1, () -> movePage(-1), () -> movePage(1));
         if (!activeCatalysts.isEmpty()) renderCatalysts(ui, box, activeCatalysts);
         renderPage(ui, screen, x, box.y() + HEADER_HEIGHT, contentWidth, !activeCatalysts.isEmpty());
+    }
+
+    static int availablePanelHeight(int screenHeight, int topInset) {
+        return screenHeight - minimumPanelTop(topInset) - PANEL_PADDING;
+    }
+
+    static int panelTop(int screenHeight, int panelHeight, int topInset) {
+        return Math.max(minimumPanelTop(topInset), (screenHeight - panelHeight + TAB_SIZE) / 2);
+    }
+
+    private static int minimumPanelTop(int topInset) {
+        return topInset + TAB_SIZE + PANEL_PADDING;
     }
 
     private void renderTabs(OverlayGraphics ui, Rect box) {

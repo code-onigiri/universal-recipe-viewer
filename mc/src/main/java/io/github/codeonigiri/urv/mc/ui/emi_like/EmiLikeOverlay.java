@@ -119,12 +119,13 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         }
         graphics.pose().pushPose();
         try {
+            Rect workspaceButton = new Rect((screen.width - 68) / 2, 4, 68, 16);
             if (modal != null) {
                 graphics.pose().translate(0, 0, 450);
                 ui = new OverlayGraphics(graphics, mouseX, mouseY);
-                modal.render(ui, screen);
+                modal.render(ui, screen, workspaceButton.y() + workspaceButton.height());
             }
-            ui.button(new Rect((screen.width - 68) / 2, 4, 68, 16), "Workspace", false, () -> {
+            ui.button(workspaceButton, "Workspace", false, () -> {
                 if (searchBox != null) searchBox.setFocused(false);
                 state.setMode(ViewerMode.WORKSPACE);
             });

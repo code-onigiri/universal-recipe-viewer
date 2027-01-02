@@ -12,6 +12,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RecipeOverlayViewTest {
     @Test
+    void keepsTabsBelowWorkspaceAndPanelAboveTheBottomOnShortScreens() {
+        int panelHeight = RecipeOverlayView.availablePanelHeight(240, 20);
+        int panelTop = RecipeOverlayView.panelTop(240, panelHeight, 20);
+        assertEquals(184, panelHeight);
+        assertEquals(26, panelTop - 24);
+        assertEquals(234, panelTop + panelHeight);
+    }
+
+    @Test
+    void keepsCompactPanelsCenteredWhenThereIsRoomAboveTheTabs() {
+        assertEquals(114, RecipeOverlayView.panelTop(360, 156, 20));
+        assertEquals(0, RecipeOverlayView.availablePanelHeight(56, 20));
+    }
+
+    @Test
     void resolvesVanillaIconsFromTheLastCategorySegment() {
         assertEquals(EntryKey.item("minecraft:crafting_table", 1), RecipeOverlayView.vanillaCategoryIcon("crafting"));
         assertEquals(EntryKey.item("minecraft:name_tag", 1), RecipeOverlayView.vanillaCategoryIcon("minecraft:plugins/tag"));

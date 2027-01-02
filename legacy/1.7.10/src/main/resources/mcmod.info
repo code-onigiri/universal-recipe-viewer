@@ -1,0 +1,9 @@
+[
+  {
+    "modid": "universal_recipe_viewer",
+    "name": "Universal Recipe Viewer",
+    "description": "Multi-version recipe viewer wrapper and unified API.",
+    "version": "${modVersion}",
+    "mcversion": "1.7.10"
+  }
+]

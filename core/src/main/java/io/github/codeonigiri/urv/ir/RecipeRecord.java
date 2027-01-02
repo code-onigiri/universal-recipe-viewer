@@ -7,7 +7,7 @@ import java.util.Objects;
 
 public final class RecipeRecord {
     public enum Source {
-        NATIVE, EMI, JEI, REI
+        NATIVE, EMI, JEI, REI, NEI
     }
 
     private final String recipeId;

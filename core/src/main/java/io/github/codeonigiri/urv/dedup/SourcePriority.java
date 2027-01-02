@@ -10,7 +10,7 @@ import java.util.Map;
 
 public final class SourcePriority {
     public static final SourcePriority DEFAULT =
-            new SourcePriority(Arrays.asList(Source.NATIVE, Source.EMI, Source.JEI, Source.REI));
+            new SourcePriority(Arrays.asList(Source.NATIVE, Source.EMI, Source.JEI, Source.REI, Source.NEI));
 
     private final Map<Source, Integer> ranks = new EnumMap<>(Source.class);
 
@@ -20,6 +20,7 @@ public final class SourcePriority {
                 throw new IllegalArgumentException("Source priority must contain each source exactly once");
             }
         }
+        ranks.putIfAbsent(Source.NEI, ranks.size());
         if (ranks.size() != Source.values().length) {
             throw new IllegalArgumentException("Source priority must contain each source exactly once");
         }

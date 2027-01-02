@@ -4,6 +4,7 @@ import cpw.mods.fml.client.registry.ClientRegistry;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import cpw.mods.fml.common.network.FMLNetworkEvent;
 import cpw.mods.fml.common.registry.GameData;
 import io.github.codeonigiri.urv.api.declarative.PluginData;
 import io.github.codeonigiri.urv.dedup.RecipeDeduplicator;
@@ -104,8 +105,15 @@ public final class LegacyClientRuntime {
     public void onWorldUnload() {
         if (persistence != null) persistence.flush();
         invalidateIndex();
-        LegacyNeiBridgeState.disconnect();
-        neiSource = null;
+    }
+
+    @SubscribeEvent
+    public void onDisconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        Minecraft.getMinecraft().func_152344_a(() -> {
+            onWorldUnload();
+            LegacyNeiBridgeState.disconnect();
+            neiSource = null;
+        });
     }
 
     private void refresh(Minecraft minecraft) {

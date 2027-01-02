@@ -1,5 +1,6 @@
 package io.github.codeonigiri.urv.legacy1710.bridge.nei;
 
+import io.github.codeonigiri.urv.legacy1710.platform.LegacyClientRuntime;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -42,6 +43,21 @@ final class LegacyNeiBridgeStateTest {
         LegacyNeiBridgeState.attach(Collections::emptyList, new LegacyNeiBridgeState.NativeBridge() {});
         assertFalse(LegacyNeiBridgeState.toggleNativeViewer());
         assertFalse(LegacyNeiBridgeState.isNativeViewerActive());
+    }
+
+    @Test
+    void worldUnloadKeepsNativeModeUntilDisconnect() {
+        FakeNei bridge = new FakeNei();
+        LegacyNeiBridgeState.attach(Collections::emptyList, bridge);
+        assertTrue(LegacyNeiBridgeState.toggleNativeViewer());
+
+        LegacyClientRuntime.get().onWorldUnload();
+        assertTrue(LegacyNeiBridgeState.isNativeViewerActive());
+        assertTrue(LegacyNeiBridgeState.isAvailable());
+
+        LegacyNeiBridgeState.disconnect();
+        assertFalse(LegacyNeiBridgeState.isNativeViewerActive());
+        assertFalse(LegacyNeiBridgeState.isAvailable());
     }
 
     private static final class FakeNei implements LegacyNeiBridgeState.NativeBridge {

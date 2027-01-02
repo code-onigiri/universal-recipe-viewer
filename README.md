@@ -58,6 +58,10 @@ transfers require URV and the recipe plugin on both the client and the server.
 Forge 1.12.2 (Java 8) is a separate build in `legacy/1.12.2/` with an optional
 HEI/JEI bridge. CI uploads its JAR as `mod-jar-1.12.2`.
 
+Forge 1.7.10 (Java 8) is a separate build in `legacy/1.7.10/` with an optional
+NEI bridge. Press **F8** in a container to switch between URV and NEI.
+CI uploads its JAR as `mod-jar-1.7.10`.
+
 ## Build from source
 
 Run the Gradle wrapper with JDK 21, and install a JDK 17 that Gradle can detect

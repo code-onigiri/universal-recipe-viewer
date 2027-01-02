@@ -1,0 +1,84 @@
+plugins {
+    id 'com.gtnewhorizons.retrofuturagradle' version '1.4.6'
+}
+
+allprojects {
+    group = 'io.github.codeonigiri'
+    version = '0.1.0-SNAPSHOT'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(8)
+    }
+}
+
+minecraft {
+    mcVersion = '1.7.10'
+    groupsToExcludeFromAutoReobfMapping.add(project.group.toString())
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        url = 'https://nexus.gtnewhorizons.com/repository/public/'
+        content {
+            includeModule('com.github.GTNewHorizons', 'NotEnoughItems')
+        }
+    }
+}
+
+configurations {
+    bundled {
+        canBeConsumed = false
+        transitive = false
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
+        }
+    }
+    implementation.extendsFrom(bundled)
+    testRuntimeClasspath.extendsFrom(lwjgl2Classpath)
+}
+
+dependencies {
+    bundled project(':core')
+    bundled project(':api')
+
+    compileOnly('com.github.GTNewHorizons:NotEnoughItems:2.7.66-GTNH:dev') { transitive = false }
+
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('processResources') {
+    inputs.property('modVersion', version)
+    filesMatching('mcmod.info') {
+        expand(modVersion: version)
+    }
+}
+
+tasks.named('jar') {
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+    manifest.attributes(
+            'FMLCorePlugin': 'io.github.codeonigiri.urv.legacy1710.input.LegacyGuiInputPlugin',
+            'FMLCorePluginContainsFMLMod': 'true')
+    dependsOn configurations.bundled
+    from(configurations.bundled.elements.map { jars ->
+        jars.collect { zipTree(it.asFile).matching { exclude 'META-INF/MANIFEST.MF' } }
+    })
+}
+
+tasks.named('reobfJar') {
+    destinationDirectory = layout.buildDirectory.dir('libs')
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    workingDir = temporaryDir
+}
+
+tasks.named('check') {
+    dependsOn ':core:check', ':api:check'
+}

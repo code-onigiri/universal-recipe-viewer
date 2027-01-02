@@ -1,5 +1,6 @@
 package io.github.codeonigiri.urv.legacy1122.ui;
 
+import io.github.codeonigiri.urv.dedup.CategoryNormalizer;
 import io.github.codeonigiri.urv.index.RecipeIndex;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.ArrowWidget;
@@ -68,7 +69,11 @@ final class LegacyRecipeModal {
             recipes.addAll(uses ? index.getUsesForInput(target) : index.getRecipesForOutput(target));
             if (uses) recipes.addAll(index.getRecipesForCatalyst(target));
         } else {
-            for (String category : categories) recipes.addAll(index.getRecipesByCategory(category));
+            for (String category : categories) {
+                recipes.addAll(index.getRecipesByCategory(category));
+                String normalized = CategoryNormalizer.normalize(category);
+                if (!normalized.equals(category)) recipes.addAll(index.getRecipesByCategory(normalized));
+            }
         }
         return new ArrayList<>(recipes);
     }

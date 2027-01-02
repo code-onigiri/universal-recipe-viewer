@@ -56,4 +56,17 @@ class LegacyOverlayTest {
         assertTrue(LegacyRecipeModal.findRecipes(index, input, false, Collections.emptyList()).isEmpty());
         assertTrue(LegacyRecipeModal.findRecipes(index, null, false, Collections.singletonList("absent")).isEmpty());
     }
+
+    @Test
+    void clickAreaFindsBothExactAndNormalizedCategoriesWithoutDuplicates() {
+        RecipeRecord exact = new RecipeRecord("example:exact", "minecraft:crafting", Collections.emptyList(),
+                Collections.emptyList(), Collections.emptyList(), RecipeRecord.Source.NATIVE, null, null);
+        RecipeRecord normalized = new RecipeRecord("example:normalized", "crafting", Collections.emptyList(),
+                Collections.emptyList(), Collections.emptyList(), RecipeRecord.Source.NATIVE, null, null);
+        RecipeIndex index = new RecipeIndex(Arrays.asList(exact, normalized));
+        assertEquals(Arrays.asList(exact, normalized),
+                LegacyRecipeModal.findRecipes(index, null, false, Collections.singletonList("minecraft:crafting")));
+        assertEquals(Arrays.asList(exact, normalized),
+                LegacyRecipeModal.findRecipes(index, null, false, Arrays.asList("minecraft:crafting", "crafting")));
+    }
 }

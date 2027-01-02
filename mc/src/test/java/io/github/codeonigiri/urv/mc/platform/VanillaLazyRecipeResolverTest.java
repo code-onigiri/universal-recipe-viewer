@@ -3,6 +3,8 @@ package io.github.codeonigiri.urv.mc.platform;
 import io.github.codeonigiri.urv.index.RecipeIndex;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
+import io.github.codeonigiri.urv.state.ViewerState;
+import io.github.codeonigiri.urv.tree.CraftingTreePlanner;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
@@ -118,6 +120,22 @@ class VanillaLazyRecipeResolverTest {
         assertNotNull(potion.getCanonicalTagHash());
         assertEquals(List.of(output), index.getUsesForInput(potion).stream()
                 .map(VanillaLazyRecipeResolverTest::result).toList());
+    }
+
+    @Test
+    void plansGenericTippedArrowsFromAConcretePotion() {
+        var plan = new CraftingTreePlanner(index, new ViewerState()).plan(item("tipped_arrow"), 8);
+        assertEquals(1, plan.getTotalCrafts());
+        var potion = plan.getRoot().getRecipe().getInputs().get(4).getAlternatives().get(0).identityKey();
+        assertNotNull(potion.getCanonicalTagHash());
+        assertEquals(Map.of(item("arrow"), 8L, potion, 1L), plan.getRawIngredients());
+    }
+
+    @Test
+    void plansGenericRocketsWithPaperAndGunpowder() {
+        var plan = new CraftingTreePlanner(index, new ViewerState()).plan(item("firework_rocket"), 3);
+        assertEquals(1, plan.getTotalCrafts());
+        assertEquals(Map.of(item("paper"), 1L, item("gunpowder"), 1L), plan.getRawIngredients());
     }
 
     @Test

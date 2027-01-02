@@ -54,7 +54,7 @@ public final class CraftingTreePlanner {
                 if (recipe.getInputs().isEmpty()) continue;
                 if (outputAmount(recipe, target, false) > 0) {
                     exactCandidates.add(recipe);
-                } else if (target.getCanonicalTagHash() != null && outputAmount(recipe, target, true) > 0) {
+                } else if (outputAmount(recipe, target, true) > 0) {
                     baseCandidates.add(recipe);
                 }
             }

@@ -129,6 +129,7 @@ public final class UrvClientRuntime {
                 }
             });
             bridgeItems.forEach((key, item) -> items.merge(key, item, UrvClientRuntime::mergeIndexEntries));
+            indexPluginEntries(items, currentPlugins.getRecipes());
             itemRebuild = searchIndex.rebuildAsync(items.values());
             language = currentLanguage;
             advancedItemTooltips = currentAdvancedTooltips;
@@ -149,5 +150,23 @@ public final class UrvClientRuntime {
 
     private static IndexEntry mergeIndexEntries(IndexEntry base, IndexEntry preferred) {
         return base.withPreferredMetadata(preferred);
+    }
+
+    static void indexPluginEntries(Map<EntryKey, IndexEntry> index, List<RecipeRecord> recipes) {
+        for (var recipe : recipes) {
+            recipe.getInputs().forEach(input -> input.getAlternatives().forEach(key -> indexPluginEntry(index, key)));
+            recipe.getOutputs().forEach(key -> indexPluginEntry(index, key));
+            recipe.getCatalysts().forEach(key -> indexPluginEntry(index, key));
+        }
+    }
+
+    private static void indexPluginEntry(Map<EntryKey, IndexEntry> index, EntryKey key) {
+        if (key.getType() == EntryKey.Type.ITEM) return;
+        index.computeIfAbsent(key.identityKey(), ignored -> {
+            String id = key.getId();
+            int separator = id.indexOf(':');
+            String mod = separator < 0 ? "" : id.substring(0, separator);
+            return new IndexEntry(key, id, mod, mod, List.of(key.getDomain()), List.of(key.formatAmount()));
+        });
     }
 }

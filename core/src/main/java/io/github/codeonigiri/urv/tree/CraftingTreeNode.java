@@ -15,9 +15,15 @@ public final class CraftingTreeNode {
     private final List<CraftingTreeNode> children;
     private final boolean cycleDetected;
     private final Map<EntryKey, Long> surplusOutputs;
+    private final Map<EntryKey, Double> expectedByproducts;
+    private final boolean probabilistic;
+    private final double expectedOutputPerCraft;
+    private final double expectedOutputChance;
 
     CraftingTreeNode(EntryKey target, long neededAmount, RecipeRecord recipe, long craftCount,
-                     List<CraftingTreeNode> children, boolean cycleDetected, Map<EntryKey, Long> surplusOutputs) {
+                     List<CraftingTreeNode> children, boolean cycleDetected, Map<EntryKey, Long> surplusOutputs,
+                     Map<EntryKey, Double> expectedByproducts, boolean probabilistic,
+                     double expectedOutputPerCraft, double expectedOutputChance) {
         this.target = target;
         this.neededAmount = neededAmount;
         this.recipe = recipe;
@@ -25,6 +31,10 @@ public final class CraftingTreeNode {
         this.children = Collections.unmodifiableList(children);
         this.cycleDetected = cycleDetected;
         this.surplusOutputs = Collections.unmodifiableMap(surplusOutputs);
+        this.expectedByproducts = Collections.unmodifiableMap(expectedByproducts);
+        this.probabilistic = probabilistic;
+        this.expectedOutputPerCraft = expectedOutputPerCraft;
+        this.expectedOutputChance = expectedOutputChance;
     }
 
     public EntryKey getTarget() { return target; }
@@ -34,4 +44,10 @@ public final class CraftingTreeNode {
     public List<CraftingTreeNode> getChildren() { return children; }
     public boolean isCycleDetected() { return cycleDetected; }
     public Map<EntryKey, Long> getSurplusOutputs() { return surplusOutputs; }
+    public Map<EntryKey, Double> getExpectedByproducts() { return expectedByproducts; }
+    public boolean isProbabilistic() { return probabilistic; }
+    public double getExpectedOutputPerCraft() { return expectedOutputPerCraft; }
+
+    /** Yield-weighted chance for matching outputs, not the probability of meeting the batch target. */
+    public double getExpectedOutputChance() { return expectedOutputChance; }
 }

@@ -2,6 +2,7 @@ package io.github.codeonigiri.urv.tree;
 
 import io.github.codeonigiri.urv.dedup.SourcePriority;
 import io.github.codeonigiri.urv.index.RecipeIndex;
+import io.github.codeonigiri.urv.ir.EntryDomain;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.IngredientNode;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
@@ -15,6 +16,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -78,6 +80,103 @@ class CraftingTreePlannerTest {
         CraftingTreePlanner planner = planner(new ViewerState(),
                 recipe("cyclic", STICK, PLANK), recipe("sticks", PLANK, STICK));
         assertTrue(planner.plan(PLANK, 1).getRoot().getChildren().get(0).getChildren().get(0).isCycleDetected());
+    }
+
+    @Test
+    void accountsForEveryStepInAMultiStepCycle() {
+        CraftingTreePlanner planner = planner(new ViewerState(),
+                recipe("cyclic", STICK, PLANK), recipe("sticks", PLANK, STICK));
+        CraftingTreePlan plan = planner.plan(PLANK, 1);
+        assertEquals(Collections.singletonList(Arrays.asList(PLANK, STICK, PLANK)), plan.getDetectedCycles());
+        assertEquals(0L, plan.getNetBalance().get(STICK));
+        assertEquals(0L, plan.getNetBalance().get(PLANK));
+    }
+
+    @Test
+    void computesExpectedCraftsWithoutMakingChanceYieldAvailableAsSurplus() {
+        EntryKey gas = EntryKey.gas("test:hydrogen", 1);
+        EntryKey fluid = EntryKey.fluid("test:water", 1);
+        CraftingTreePlan plan = planner(new ViewerState(),
+                recipe("electrolysis", fluid.withAmount(10), gas.withAmount(3).withChance(0.5),
+                        SAWDUST.withAmount(4).withChance(0.25), STICK, PLANK.withChance(0)))
+                .plan(gas, 4);
+        CraftingTreeNode root = plan.getRoot();
+        assertEquals(3, root.getCraftCount());
+        assertTrue(root.isProbabilistic());
+        assertEquals(0.5, root.getExpectedOutputChance());
+        assertEquals(1.5, root.getExpectedOutputPerCraft());
+        assertEquals(3.0, root.getExpectedByproducts().get(SAWDUST));
+        assertEquals(0.5, plan.getExpectedByproducts().get(gas));
+        assertEquals(4.5, plan.getExpectedChanceProduction().get(gas));
+        assertEquals(root.getExpectedByproducts(), plan.getExpectedByproducts());
+        assertEquals(Collections.singletonMap(STICK, 3L), plan.getSurplusByproducts());
+        assertEquals(Collections.singletonMap(STICK, 3L), plan.getTotalProduced());
+        assertEquals(-30L, plan.getNetBalance().get(fluid));
+        assertFalse(plan.hasCycles());
+    }
+
+    @Test
+    void combinesGuaranteedAndChanceYieldAndIgnoresZeroChanceProducers() {
+        RecipeRecord mixed = recipe("mixed", LOG, PLANK, PLANK.withAmount(2).withChance(0.5));
+        CraftingTreePlan plan = planner(new ViewerState(), mixed).plan(PLANK, 4);
+        assertEquals(2, plan.getTotalCrafts());
+        assertEquals(2L, plan.getTotalProduced().get(PLANK));
+        assertTrue(plan.getExpectedByproducts().isEmpty());
+        assertTrue(plan.getSurplusByproducts().isEmpty());
+        CraftingTreePlan zero = planner(new ViewerState(), recipe("zero", LOG, PLANK.withChance(0))).plan(PLANK, 1);
+        assertEquals(Collections.singletonMap(PLANK, -1L), zero.getNetBalance());
+    }
+
+    @Test
+    void ignoresDisplayOnlyRecipesWithoutOverwritingTheirChance() {
+        EntryKey chance = PLANK.withChance(0.5);
+        RecipeRecord display = new RecipeRecord("display", "crafting",
+                Collections.singletonList(SimpleIngredientNode.of(LOG)), Collections.singletonList(chance),
+                Collections.emptyList(), Source.EMI, null, null, 0, 0, null, false);
+        CraftingTreePlan plan = planner(new ViewerState(), display).plan(PLANK, 1);
+        assertEquals(Collections.singletonMap(PLANK, 1L), plan.getRawIngredients());
+        assertTrue(plan.getExpectedChanceProduction().isEmpty());
+        assertEquals(chance, display.getOutputs().get(0));
+    }
+
+    @Test
+    void reusesOnlyGuaranteedByproductsAcrossDomainsAndAccountsForEveryStep() {
+        EntryKey coolant = EntryKey.fluid("test:coolant", 1);
+        EntryKey heat = EntryKey.custom(EntryDomain.custom("test:heat", "K"), "test:heat", 1, "K");
+        EntryKey power = EntryKey.energy("test:power", 1);
+        RecipeRecord assembly = new RecipeRecord("assembly", "crafting", Arrays.asList(
+                SimpleIngredientNode.of(PLANK), SimpleIngredientNode.of(coolant.withAmount(80)),
+                SimpleIngredientNode.of(heat.withAmount(5)), SimpleIngredientNode.of(power.withAmount(5))),
+                Collections.singletonList(STICK), Collections.emptyList(), Source.NATIVE, null, null);
+        CraftingTreePlan plan = planner(new ViewerState(), assembly,
+                recipe("plank", LOG, PLANK, coolant.withAmount(100), heat.withAmount(5),
+                        power.withAmount(10).withChance(0.5))).plan(STICK, 1);
+        assertEquals(80L, plan.getReusedSurplus().get(coolant));
+        assertEquals(5L, plan.getReusedSurplus().get(heat));
+        assertEquals(2, plan.getReusedSurplus().size());
+        assertEquals(120L, plan.getNetBalance().get(coolant));
+        assertEquals(5L, plan.getNetBalance().get(heat));
+        assertEquals(-5L, plan.getNetBalance().get(power));
+        assertEquals(5.0, plan.getExpectedByproducts().get(power));
+        assertEquals(Collections.singletonMap(LOG, 2L), plan.getRawIngredients());
+        assertEquals(power, plan.getRoot().getChildren().get(1).getTarget());
+        assertTrue(plan.getRoot().getChildren().get(1).isProbabilistic());
+        assertEquals(80L, plan.getTotalConsumed().get(coolant));
+        assertEquals(200L, plan.getTotalProduced().get(coolant));
+    }
+
+    @Test
+    void detectsDirectLoopsAndTracksTheirSeedDemand() {
+        EntryKey chemical = EntryKey.chemical("test:catalyst", 1);
+        CraftingTreePlan plan = planner(new ViewerState(),
+                recipe("replication", chemical.withAmount(2), chemical)).plan(chemical, 3);
+        assertTrue(plan.hasCycles());
+        assertEquals(Collections.singletonList(Arrays.asList(chemical, chemical)), plan.getDetectedCycles());
+        assertTrue(plan.getRoot().getChildren().get(0).isCycleDetected());
+        assertEquals(6L, plan.getTotalConsumed().get(chemical));
+        assertEquals(3L, plan.getTotalProduced().get(chemical));
+        assertEquals(-3L, plan.getNetBalance().get(chemical));
+        assertThrows(UnsupportedOperationException.class, () -> plan.getDetectedCycles().get(0).clear());
     }
 
     @Test

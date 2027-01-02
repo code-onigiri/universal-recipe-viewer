@@ -165,9 +165,10 @@ final class FlowchartView {
         }
         EntryKey key = nodes.get(index).node().getTarget();
         alternatives = runtime.getRecipeIndex().getRecipesForOutput(key).stream()
-                .filter(recipe -> recipe.getRecipeId() != null && !recipe.getInputs().isEmpty()
+                .filter(recipe -> recipe.getRecipeId() != null && recipe.supportsCraftingTree()
+                        && !recipe.getInputs().isEmpty()
                         && recipe.getOutputs().stream().anyMatch(output -> output.getAmount() > 0
-                                && output.getChance() >= 1 && (key.equals(output.identityKey())
+                                && output.getChance() > 0 && (key.equals(output.identityKey())
                                 || key.getCanonicalTagHash() != null && key.baseIdentityKey().equals(output.baseIdentityKey()))))
                 .toList();
     }
@@ -177,7 +178,7 @@ final class FlowchartView {
         Rect graph = graphBounds();
         ui.recessed(new Rect(graph.x() - 1, graph.y() - 1, graph.width() + 2, graph.height() + 2), STONE);
         if (plan == null) {
-            ui.center(target == null ? "Choose an item to start." : "Batch is too large to calculate.", graph, WHITE);
+            ui.center(target == null ? "Choose an entry to start." : "Batch is too large to calculate.", graph, WHITE);
             return;
         }
         ui.graphics.enableScissor(graph.x(), graph.y(), graph.x() + graph.width(), graph.y() + graph.height());
@@ -207,14 +208,14 @@ final class FlowchartView {
                 int surface = node.isCycleDetected() ? CYCLE : node.getRecipe() == null ? RAW : PANEL;
                 int text = surface == PANEL ? TEXT : WHITE;
                 ui.node(box, surface, i == selected);
-                String name = node.getNeededAmount() + "× " + ui.name(node.getTarget());
+                String name = ui.entryLabel(node.getTarget(), node.getNeededAmount());
                 if (zoom >= 0.75) {
                     if (zoom >= 0.85) ui.item(box.x() + 4, box.y() + (box.height() - 16) / 2, node.getTarget());
                     int indent = zoom >= 0.85 ? 24 : 4;
                     int labelWidth = box.width() - indent - 3;
                     ui.text(RecipeDetails.ellipsize(ui, name, labelWidth), box.x() + indent, box.y() + 3, labelWidth, text);
                     ui.text(node.isCycleDetected() ? "Cycle" : node.getRecipe() == null ? "Raw"
-                                    : node.getCraftCount() + " crafts",
+                                    : node.getCraftCount() + (node.isProbabilistic() ? " expected" : " crafts"),
                             box.x() + indent, box.y() + 14, box.width() - indent - 3, surface == PANEL ? MUTED : WHITE);
                 } else {
                     ui.center(RecipeDetails.ellipsize(ui, name, box.width() - 2), box, text);
@@ -226,7 +227,8 @@ final class FlowchartView {
         } finally {
             ui.graphics.disableScissor();
         }
-        ui.text(plan.getTotalCrafts() + " crafts  ·  Drag to pan / scroll to zoom", canvas.x() + 4,
+        ui.text(plan.getTotalCrafts() + " crafts" + (plan.hasCycles() ? "  ·  Cycles detected" : "")
+                        + "  ·  Drag to pan / scroll to zoom", canvas.x() + 4,
                 canvas.y() + canvas.height() - 12, canvas.width() - 8, MUTED);
     }
 
@@ -243,12 +245,35 @@ final class FlowchartView {
         var node = nodes.get(selected).node();
         RecipeRecord recipe = node.getRecipe();
         var rows = new ArrayList<RecipeDetails.Row>();
-        rows.add(new RecipeDetails.Row(node.getNeededAmount() + "× " + ui.name(node.getTarget()), TEXT));
+        rows.add(new RecipeDetails.Row(ui.entryLabel(node.getTarget(), node.getNeededAmount()), TEXT));
         rows.add(new RecipeDetails.Row("Crafts: " + node.getCraftCount(), TEXT));
+        if (node.isProbabilistic()) {
+            rows.add(new RecipeDetails.Row("Expected per craft: "
+                    + ui.expectedLabel(node.getTarget(), node.getExpectedOutputPerCraft()), MUTED));
+        }
+        if (node == plan.getRoot()) {
+            rows.add(new RecipeDetails.Row("Plan net balance (guaranteed)", TEXT));
+            rows.addAll(RecipeDetails.amounts(ui, plan.getNetBalance()));
+            if (!plan.getReusedSurplus().isEmpty()) {
+                rows.add(new RecipeDetails.Row("Reused surplus", TEXT));
+                rows.addAll(RecipeDetails.amounts(ui, plan.getReusedSurplus()));
+            }
+            if (!plan.getExpectedByproducts().isEmpty()) {
+                rows.add(new RecipeDetails.Row("Expected byproducts", TEXT));
+                rows.addAll(RecipeDetails.expected(ui, plan.getExpectedByproducts()));
+            }
+            for (var cycle : plan.getDetectedCycles()) {
+                rows.add(new RecipeDetails.Row("Cycle: " + String.join(" → ", cycle.stream().map(ui::name).toList()), MUTED));
+            }
+        }
         if (recipe != null) {
             RecipeDetails.sections(ui, recipe).forEach(rows::addAll);
             rows.add(new RecipeDetails.Row("Node surplus", TEXT));
             rows.addAll(RecipeDetails.amounts(ui, node.getSurplusOutputs()));
+            if (!node.getExpectedByproducts().isEmpty() && node != plan.getRoot()) {
+                rows.add(new RecipeDetails.Row("Node expected byproducts", TEXT));
+                rows.addAll(RecipeDetails.expected(ui, node.getExpectedByproducts()));
+            }
         } else {
             rows.add(new RecipeDetails.Row(node.isCycleDetected() ? "Cyclic dependency" : "Raw ingredient", MUTED));
         }

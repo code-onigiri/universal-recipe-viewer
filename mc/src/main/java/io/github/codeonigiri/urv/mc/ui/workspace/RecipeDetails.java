@@ -53,6 +53,12 @@ final class RecipeDetails {
         return rows;
     }
 
+    static List<Row> expected(OverlayGraphics ui, Map<EntryKey, Double> amounts) {
+        var rows = new ArrayList<Row>();
+        amounts.forEach((key, amount) -> rows.add(new Row(ui.expectedLabel(key, amount), TEXT)));
+        return rows;
+    }
+
     private static List<Row> section(String heading, List<Row> values) {
         var rows = new ArrayList<Row>();
         rows.add(new Row(heading, TEXT));
@@ -62,7 +68,7 @@ final class RecipeDetails {
     }
 
     private static String entry(OverlayGraphics ui, EntryKey key, long amount) {
-        return amount + "× " + ui.name(key);
+        return ui.entryLabel(key, amount);
     }
 
     static String ellipsize(OverlayGraphics ui, String value, int width) {

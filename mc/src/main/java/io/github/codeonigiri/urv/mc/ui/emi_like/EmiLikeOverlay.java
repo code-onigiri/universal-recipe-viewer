@@ -288,9 +288,10 @@ public final class EmiLikeOverlay implements ViewerOverlay {
             }
         }
         ui.slot(x + 4, y + 17, target);
-        ui.button(new Rect(x + 24, y + 17, width - 28, 18), "Batch: " + batch, true,
+        ui.button(new Rect(x + 24, y + 17, width - 28, 18), "Batch: " + target.withAmount(batch).formatAmount(), true,
                 () -> show(state.pushHistory(target, false), true));
-        ui.text("Raw ingredients", x + 4, y + 40, width - 8, TEXT);
+        ui.text(pinnedPlan != null && pinnedPlan.hasCycles() ? "Raw · cycles detected" : "Raw ingredients",
+                x + 4, y + 40, width - 8, TEXT);
         if (pinnedPlan == null || pinnedPlan.getRawIngredients().isEmpty()) {
             ui.text(pinnedPlan == null ? "Batch too large" : "None", x + 4, y + 52, width - 8, MUTED);
             return;
@@ -301,7 +302,7 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         for (Map.Entry<EntryKey, Long> ingredient : raw.entrySet()) {
             if (row >= maxRows) break;
             String text = row + 1 == maxRows && raw.size() > maxRows ? "+" + (raw.size() - row) + " more"
-                    : ingredient.getValue() + "× " + ui.name(ingredient.getKey());
+                    : ui.entryLabel(ingredient.getKey(), ingredient.getValue());
             ui.text(text, x + 4, y + 51 + row * 11, width - 8, MUTED);
             row++;
         }

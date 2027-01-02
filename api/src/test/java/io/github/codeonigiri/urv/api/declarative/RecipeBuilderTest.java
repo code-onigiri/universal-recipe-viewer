@@ -5,6 +5,7 @@ import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.ArrowWidget;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.LabelWidget;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.SlotWidget;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.SlotWidget.Role;
+import io.github.codeonigiri.urv.ir.EntryDomain;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,26 @@ class RecipeBuilderTest {
     private static final EntryKey DUST = EntryKey.item("test:dust", 3);
     private static final EntryKey BYPRODUCT = new EntryKey(EntryKey.Type.ITEM, "test:byproduct", "tag", 1, 0.75);
     private static final EntryKey MILL = EntryKey.item("test:mill", 1);
+
+    @Test
+    void buildsNonItemInputsAndOutputsAndPreservesUnitsWhenSettingChance() {
+        EntryDomain heat = EntryDomain.custom("test:heat", "K");
+        EntryKey custom = EntryKey.custom(heat, "test:heat", 6, "C");
+        RecipeBuilder builder = RecipeBuilder.builder("test:process", "test:machine")
+                .fluidInput("test:water", 10).chemicalInput("test:dye", 20).gasInput("test:air", 30)
+                .energyInput("test:power", 40).customInput(heat, "test:heat", 6, "C")
+                .fluidOutput("test:water", 10).chemicalOutput("test:dye", 20).gasOutput("test:air", 30)
+                .energyOutput("test:power", 40).customOutput(heat, "test:heat", 6, "C")
+                .output(custom, 0.5);
+        RecipeRecord recipe = builder.build();
+        List<EntryKey> expected = Arrays.asList(EntryKey.fluid("test:water", 10), EntryKey.chemical("test:dye", 20),
+                EntryKey.gas("test:air", 30), EntryKey.energy("test:power", 40), custom, custom.withChance(0.5));
+        assertEquals(expected, recipe.getOutputs());
+        for (int i = 0; i < recipe.getInputs().size(); i++) {
+            assertEquals(Collections.singletonList(expected.get(i)), recipe.getInputs().get(i).getAlternatives());
+        }
+        assertThrows(IllegalArgumentException.class, () -> builder.output(custom, Double.NaN));
+    }
 
     @Test
     void buildsNativeRecordAndDerivesSlotsAndArrowFromMetadata() {

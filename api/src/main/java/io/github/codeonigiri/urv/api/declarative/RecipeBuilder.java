@@ -2,6 +2,7 @@ package io.github.codeonigiri.urv.api.declarative;
 
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.SlotWidget.Role;
+import io.github.codeonigiri.urv.ir.EntryDomain;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.IngredientNode;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
@@ -56,8 +57,25 @@ public final class RecipeBuilder {
 
     public RecipeBuilder output(EntryKey output, double chance) {
         if (!(chance >= 0 && chance <= 1)) throw new IllegalArgumentException("Chance must be between zero and one");
-        outputs.add(new EntryKey(output.getType(), output.getId(), output.getCanonicalTagHash(), output.getAmount(), chance));
+        outputs.add(output.withChance(chance));
         return this;
+    }
+
+    public RecipeBuilder fluidInput(String id, long amount) { return input(EntryKey.fluid(id, amount)); }
+    public RecipeBuilder fluidOutput(String id, long amount) { return output(EntryKey.fluid(id, amount)); }
+    public RecipeBuilder chemicalInput(String id, long amount) { return input(EntryKey.chemical(id, amount)); }
+    public RecipeBuilder chemicalOutput(String id, long amount) { return output(EntryKey.chemical(id, amount)); }
+    public RecipeBuilder gasInput(String id, long amount) { return input(EntryKey.gas(id, amount)); }
+    public RecipeBuilder gasOutput(String id, long amount) { return output(EntryKey.gas(id, amount)); }
+    public RecipeBuilder energyInput(String id, long amount) { return input(EntryKey.energy(id, amount)); }
+    public RecipeBuilder energyOutput(String id, long amount) { return output(EntryKey.energy(id, amount)); }
+
+    public RecipeBuilder customInput(EntryDomain domain, String id, long amount, String unit) {
+        return input(EntryKey.custom(domain, id, amount, unit));
+    }
+
+    public RecipeBuilder customOutput(EntryDomain domain, String id, long amount, String unit) {
+        return output(EntryKey.custom(domain, id, amount, unit));
     }
 
     public RecipeBuilder catalyst(EntryKey catalyst) {

@@ -21,6 +21,7 @@ public final class RecipeRecord {
     private final int durationTicks;
     private final long energyCost;
     private final String energyUnit;
+    private final boolean supportsCraftingTree;
 
     public RecipeRecord(String recipeId, String categoryId, List<IngredientNode> inputs,
                         List<EntryKey> outputs, List<EntryKey> catalysts, Source source,
@@ -31,6 +32,14 @@ public final class RecipeRecord {
     public RecipeRecord(String recipeId, String categoryId, List<IngredientNode> inputs,
                         List<EntryKey> outputs, List<EntryKey> catalysts, Source source,
                         WidgetTree layout, String transferKey, int durationTicks, long energyCost, String energyUnit) {
+        this(recipeId, categoryId, inputs, outputs, catalysts, source, layout, transferKey,
+                durationTicks, energyCost, energyUnit, true);
+    }
+
+    public RecipeRecord(String recipeId, String categoryId, List<IngredientNode> inputs,
+                        List<EntryKey> outputs, List<EntryKey> catalysts, Source source,
+                        WidgetTree layout, String transferKey, int durationTicks, long energyCost, String energyUnit,
+                        boolean supportsCraftingTree) {
         this.recipeId = recipeId;
         this.categoryId = Objects.requireNonNull(categoryId, "categoryId");
         this.inputs = immutableCopy(inputs);
@@ -42,6 +51,7 @@ public final class RecipeRecord {
         this.durationTicks = durationTicks;
         this.energyCost = energyCost;
         this.energyUnit = energyUnit;
+        this.supportsCraftingTree = supportsCraftingTree;
     }
 
     private static <T> List<T> immutableCopy(List<T> entries) {
@@ -90,5 +100,9 @@ public final class RecipeRecord {
 
     public String getEnergyUnit() {
         return energyUnit;
+    }
+
+    public boolean supportsCraftingTree() {
+        return supportsCraftingTree;
     }
 }

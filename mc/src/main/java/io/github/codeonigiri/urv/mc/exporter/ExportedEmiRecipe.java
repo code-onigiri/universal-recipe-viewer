@@ -12,6 +12,7 @@ import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.LabelWidget;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.SlotWidget;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
+import io.github.codeonigiri.urv.mc.platform.FluidAmounts;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
@@ -69,7 +70,8 @@ public final class ExportedEmiRecipe implements EmiRecipe {
         var item = ExportedRecipes.item(entry);
         if (!item.isEmpty()) return EmiStack.of(item, entry.getAmount()).setChance((float) entry.getChance());
         var fluid = ExportedRecipes.fluid(entry);
-        return fluid == null ? EmiStack.EMPTY : EmiStack.of(fluid, entry.getAmount()).setChance((float) entry.getChance());
+        return fluid == null ? EmiStack.EMPTY
+                : EmiStack.of(fluid, FluidAmounts.toNative(entry)).setChance((float) entry.getChance());
     }
 
     private static EmiIngredient ingredient(List<EntryKey> alternatives) {

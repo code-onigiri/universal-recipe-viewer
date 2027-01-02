@@ -83,7 +83,7 @@ public final class WorkspaceOverlay implements ViewerOverlay {
             if (target != null) ui.item(12, 30, target);
             ui.text(target == null ? "No target selected" : "Target: " + ui.name(target),
                     target == null ? 12 : 32, 34, right - 129, TEXT);
-            ui.button(new Rect(right - 92, 30, 86, 16), picking ? "Back to view" : "Choose item", picking,
+            ui.button(new Rect(right - 92, 30, 86, 16), picking ? "Back to view" : "Choose entry", picking,
                     () -> { if (picking) closePicker(); else picking = true; });
             if (picking) renderPicker(ui, body);
             else if (comparing) comparison.render(ui, body, target);
@@ -107,7 +107,7 @@ public final class WorkspaceOverlay implements ViewerOverlay {
             boolean focused = search == null || search.isFocused();
             search = new EditBox(ui.minecraft.font, bounds.x(), bounds.y(), bounds.width(), bounds.height(),
                     Component.literal("Find a production target"));
-            search.setHint(Component.literal("Search items…"));
+            search.setHint(Component.literal("Search entries…"));
             search.setMaxLength(256);
             search.setValue(query);
             search.setFocused(focused);
@@ -140,7 +140,7 @@ public final class WorkspaceOverlay implements ViewerOverlay {
                     () -> selectTarget(item.getKey())));
         }
         if (results.isEmpty()) {
-            ui.text(rebuild.isDone() ? "No matching items." : "Indexing items…",
+            ui.text(rebuild.isDone() ? "No matching entries." : "Indexing entries…",
                     body.x(), body.y() + 25, body.width(), MUTED);
         }
         int footer = body.y() + body.height() - 16;

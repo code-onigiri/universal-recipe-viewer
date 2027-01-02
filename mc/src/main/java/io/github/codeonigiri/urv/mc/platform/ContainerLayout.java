@@ -7,13 +7,13 @@ import net.minecraft.world.inventory.Slot;
 import io.github.codeonigiri.urv.mc.platform.mixin.ContainerScreenAccessor;
 //?}
 
-public record ContainerLayout(int left, int width) {
+public record ContainerLayout(int left, int top, int width) {
     public static ContainerLayout get(AbstractContainerScreen<?> screen) {
         //? if fabric {
         var access = (ContainerScreenAccessor) screen;
-        return new ContainerLayout(access.urvLeft(), access.urvWidth());
+        return new ContainerLayout(access.urvLeft(), access.urvTop(), access.urvWidth());
         //?} else {
-        /*return new ContainerLayout(screen.getGuiLeft(), screen.getXSize());
+        /*return new ContainerLayout(screen.getGuiLeft(), screen.getGuiTop(), screen.getXSize());
         *///?}
     }
 

@@ -55,6 +55,7 @@ public final class UrvClientRuntime {
     private Map<RecipeRecord.Source, ViewerBridge> bridges = Map.of();
     private Map<RecipeRecord.Source, Object> bridgeVersions = Map.of();
     private PluginData pluginData;
+    private WorldPersistence persistence;
     private long nextRefresh;
 
     private UrvClientRuntime() {
@@ -76,6 +77,17 @@ public final class UrvClientRuntime {
     }
     public CompletableFuture<Void> getItemRebuild() { return itemRebuild; }
     public PluginData getPluginData() { return UrvPluginManager.getPluginData(); }
+
+    public long getWorldScopeRevision() { return persistence == null ? 0 : persistence.scopeRevision(); }
+
+    public void updatePersistence(Minecraft minecraft) {
+        if (persistence == null) persistence = new WorldPersistence(minecraft.gameDirectory.toPath(), state);
+        persistence.update(WorldPersistence.scopeKey(minecraft));
+    }
+
+    public void flushPersistence() {
+        if (persistence != null) persistence.flush();
+    }
 
     public CategoryDefinition getCategory(String id) {
         String canonical = CategoryNormalizer.normalize(id);

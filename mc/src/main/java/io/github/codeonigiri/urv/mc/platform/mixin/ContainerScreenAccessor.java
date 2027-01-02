@@ -11,6 +11,9 @@ public interface ContainerScreenAccessor {
     @Accessor("leftPos")
     int urvLeft();
 
+    @Accessor("topPos")
+    int urvTop();
+
     @Accessor("imageWidth")
     int urvWidth();
 

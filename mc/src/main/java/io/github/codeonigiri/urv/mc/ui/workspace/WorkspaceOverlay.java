@@ -32,7 +32,6 @@ public final class WorkspaceOverlay implements ViewerOverlay {
     private final RecipeComparisonView comparison;
     private AbstractContainerScreen<?> screen;
     private List<Hit> hits = List.of();
-    private boolean comparing;
     private boolean picking;
     private EditBox search;
     private Rect searchBounds;
@@ -76,9 +75,9 @@ public final class WorkspaceOverlay implements ViewerOverlay {
             graphics.pose().translate(0, 0, 450);
             ui.fill(new Rect(0, 0, screen.width, screen.height), BACKDROP);
             ui.panel(new Rect(6, 6, right - 6, bottom - 6));
-            ui.tab(new Rect(12, 12, 69, 16), "Flowchart", !comparing, () -> openTab(false));
+            ui.tab(new Rect(12, 12, 69, 16), "Flowchart", !state.isWorkspaceComparing(), () -> openTab(false));
             ui.tab(new Rect(84, 12, 90, 16), "Compare (" + state.getComparisonRecipes().size() + ")",
-                    comparing, () -> openTab(true));
+                    state.isWorkspaceComparing(), () -> openTab(true));
             ui.button(new Rect(right - 66, 12, 60, 16), "EMI Mode", false, this::returnToEmi);
             if (target != null) ui.item(12, 30, target);
             ui.text(target == null ? "No target selected" : "Target: " + ui.name(target),
@@ -86,7 +85,7 @@ public final class WorkspaceOverlay implements ViewerOverlay {
             ui.button(new Rect(right - 92, 30, 86, 16), picking ? "Back to view" : "Choose entry", picking,
                     () -> { if (picking) closePicker(); else picking = true; });
             if (picking) renderPicker(ui, body);
-            else if (comparing) comparison.render(ui, body, target);
+            else if (state.isWorkspaceComparing()) comparison.render(ui, body, target);
             else flowchart.render(ui, body, target);
             hits = ui.hits;
             ui.tooltip();
@@ -156,7 +155,7 @@ public final class WorkspaceOverlay implements ViewerOverlay {
     }
 
     private void openTab(boolean comparing) {
-        this.comparing = comparing;
+        state.setWorkspaceComparing(comparing);
         closePicker();
     }
 
@@ -190,21 +189,21 @@ public final class WorkspaceOverlay implements ViewerOverlay {
                 return true;
             }
         }
-        if (!picking && !comparing) flowchart.press(x, y);
+        if (!picking && !state.isWorkspaceComparing()) flowchart.press(x, y);
         return true;
     }
 
     @Override
     public boolean mouseDragged(AbstractContainerScreen<?> screen, double x, double y, int button, double dx, double dy) {
         if (this.screen != screen) return false;
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && !comparing && !picking) flowchart.drag(dx, dy);
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && !state.isWorkspaceComparing() && !picking) flowchart.drag(dx, dy);
         return true;
     }
 
     @Override
     public void mouseReleased(AbstractContainerScreen<?> screen, double x, double y, int button) {
         if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return;
-        if (this.screen == screen && !picking && !comparing) flowchart.release(x, y);
+        if (this.screen == screen && !picking && !state.isWorkspaceComparing()) flowchart.release(x, y);
         else flowchart.cancelDrag();
     }
 
@@ -220,7 +219,7 @@ public final class WorkspaceOverlay implements ViewerOverlay {
         if (picking) {
             if (delta > 0) page = Math.max(0, page - 1);
             else if (delta < 0) page++;
-        } else if (comparing) comparison.scroll(x, y, delta);
+        } else if (state.isWorkspaceComparing()) comparison.scroll(x, y, delta);
         else flowchart.scroll(x, y, delta);
         return true;
     }

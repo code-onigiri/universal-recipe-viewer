@@ -46,7 +46,8 @@ public final class UniversalPluginRegistry {
             collector.collect(service);
         }
         return new PluginData(collector.categories, collector.recipesWithCategoryCatalysts(),
-                collector.transfers, collector.failures, collector.domains);
+                collector.transfers, collector.failures, collector.domains, collector.exclusionZones,
+                collector.ghostSlots, collector.clickAreas);
     }
 
     private static final class Collector {
@@ -54,6 +55,9 @@ public final class UniversalPluginRegistry {
         private final List<EntryDomain> domains = new ArrayList<>();
         private final List<RecipeRecord> recipes = new ArrayList<>();
         private final List<TransferDefinition> transfers = new ArrayList<>();
+        private final List<ExclusionZoneDefinition> exclusionZones = new ArrayList<>();
+        private final List<GhostSlotDefinition> ghostSlots = new ArrayList<>();
+        private final List<ClickAreaDefinition> clickAreas = new ArrayList<>();
         private final List<SandboxFailure> failures = new ArrayList<>();
 
         private List<RecipeRecord> recipesWithCategoryCatalysts() {
@@ -104,6 +108,12 @@ public final class UniversalPluginRegistry {
                     recipe -> recipes.add(Objects.requireNonNull(recipe, "recipe"))));
             run(id, "registerTransfers", () -> plugin.registerTransfers(
                     transfer -> transfers.add(Objects.requireNonNull(transfer, "transfer"))));
+            run(id, "registerExclusionZones", () -> plugin.registerExclusionZones(
+                    zone -> exclusionZones.add(Objects.requireNonNull(zone, "exclusionZone"))));
+            run(id, "registerGhostSlots", () -> plugin.registerGhostSlots(
+                    slot -> ghostSlots.add(Objects.requireNonNull(slot, "ghostSlot"))));
+            run(id, "registerClickAreas", () -> plugin.registerClickAreas(
+                    area -> clickAreas.add(Objects.requireNonNull(area, "clickArea"))));
         }
 
         private void run(String pluginId, String context, Runnable registration) {

@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_17",
   "client": [
     "ContainerScreenAccessor",
+    "MinecraftPersistenceMixin",
     "ScreenOverlayMixin",
     "MouseOverlayMixin",
     "KeyboardOverlayMixin"

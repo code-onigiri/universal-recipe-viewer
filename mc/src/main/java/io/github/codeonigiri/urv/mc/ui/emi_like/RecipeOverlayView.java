@@ -17,6 +17,7 @@ import io.github.codeonigiri.urv.mc.platform.UrvClientRuntime;
 import io.github.codeonigiri.urv.mc.ui.common.DelegateCanvas;
 import io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics;
 import io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.Rect;
+import io.github.codeonigiri.urv.spi.RecipeClickArea;
 import io.github.codeonigiri.urv.state.ViewerState;
 import io.github.codeonigiri.urv.state.ViewerState.RecipeVisit;
 import io.github.codeonigiri.urv.tree.CraftingTreeNode;
@@ -64,6 +65,7 @@ final class RecipeOverlayView {
     private final UrvClientRuntime runtime;
     private final ViewerState state;
     private final RecipeVisit visit;
+    private final List<String> requestedCategories;
     private final Runnable close;
     private final Runnable back;
     private final Runnable forward;
@@ -91,18 +93,28 @@ final class RecipeOverlayView {
 
     RecipeOverlayView(UrvClientRuntime runtime, RecipeVisit visit, boolean tree,
                       Runnable close, Runnable back, Runnable forward) {
+        this(runtime, visit, List.of(), tree, close, back, forward);
+    }
+
+    RecipeOverlayView(UrvClientRuntime runtime, List<String> categoryIds, Runnable close) {
+        this(runtime, null, List.copyOf(categoryIds), false, close, close, close);
+    }
+
+    private RecipeOverlayView(UrvClientRuntime runtime, RecipeVisit visit, List<String> requestedCategories,
+                              boolean tree, Runnable close, Runnable back, Runnable forward) {
         this.runtime = runtime;
         this.state = runtime.getState();
         this.visit = visit;
+        this.requestedCategories = requestedCategories;
         this.tree = tree;
         this.close = close;
         this.back = back;
         this.forward = forward;
-        this.batch = visit.getTarget().equals(state.getPinnedTarget()) ? state.getBatchSize() : 1;
+        this.batch = visit != null && visit.getTarget().equals(state.getPinnedTarget()) ? state.getBatchSize() : 1;
     }
 
     EntryKey target() {
-        return visit.getTarget();
+        return visit == null ? null : visit.getTarget();
     }
 
     void render(OverlayGraphics ui, AbstractContainerScreen<?> screen, int topInset) {
@@ -128,8 +140,10 @@ final class RecipeOverlayView {
         renderTabs(ui, box);
         int right = box.x() + box.width() + 2;
         action(ui, right, box.y() + 6, "×", false, true, "Close (Esc)", close);
-        action(ui, right, box.y() + 22, "<", false, true, "Back (Backspace)", back);
-        action(ui, right, box.y() + 38, ">", false, true, "Forward", forward);
+        if (visit != null) {
+            action(ui, right, box.y() + 22, "<", false, true, "Back (Backspace)", back);
+            action(ui, right, box.y() + 38, ">", false, true, "Forward", forward);
+        }
 
         int x = box.x() + PANEL_PADDING;
         int y = box.y() + PANEL_PADDING;
@@ -137,7 +151,7 @@ final class RecipeOverlayView {
         int bottom = box.y() + box.height() - PANEL_PADDING;
         boolean categoryNavigation = categoryIds.size() > 1 || tree && !categoryIds.isEmpty();
         navigationRow(ui, x, y, contentWidth, tree ? "Crafting Tree" : category == null
-                        ? visit.isUses() ? "Uses" : "Recipes" : categoryTitle(category),
+                        ? visit != null && visit.isUses() ? "Uses" : "Recipes" : categoryTitle(category),
                 categoryNavigation, () -> moveCategory(-1), () -> moveCategory(1));
         if (tree) {
             canvases = List.of();
@@ -146,7 +160,7 @@ final class RecipeOverlayView {
         }
         if (pages.isEmpty()) {
             canvases = List.of();
-            ui.center(visit.isUses() ? "No known uses" : "No known recipes",
+            ui.center(visit != null && visit.isUses() ? "No known uses" : "No known recipes",
                     new Rect(x, y + 18, contentWidth, bottom - y - 18), MUTED);
             return;
         }
@@ -180,7 +194,7 @@ final class RecipeOverlayView {
                     !tree && id.equals(category), () -> selectCategory(id));
             x += TAB_STEP;
         }
-        ui.recipeTab(new Rect(x, y, TAB_SIZE, TAB_SIZE), TREE_ICON, "Crafting Tree", tree, () -> {
+        if (visit != null) ui.recipeTab(new Rect(x, y, TAB_SIZE, TAB_SIZE), TREE_ICON, "Crafting Tree", tree, () -> {
             tree = true;
             rebuildTree();
         });
@@ -258,7 +272,9 @@ final class RecipeOverlayView {
         categories.clear();
         catalysts.clear();
         Set<RecipeRecord> related = new LinkedHashSet<>();
-        if (visit.isUses()) {
+        if (visit == null) {
+            categories.putAll(findCategories(index, requestedCategories));
+        } else if (visit.isUses()) {
             related.addAll(index.getUsesForInput(target()));
             related.addAll(index.getRecipesForCatalyst(target()));
         } else {
@@ -276,11 +292,33 @@ final class RecipeOverlayView {
             catalysts.put(id, List.copyOf(entries));
         });
         categoryIds = List.copyOf(categories.keySet());
-        category = categoryIds.isEmpty() ? null : categoryIds.get(0);
+        if (category == null || !categoryIds.contains(category)) category = categoryIds.isEmpty() ? null : categoryIds.get(0);
         measuredHeight = -1;
         page = 0;
         catalystPage = 0;
         if (tree) rebuildTree();
+    }
+
+    static Map<String, List<RecipeRecord>> findCategories(RecipeIndex index, List<String> requested) {
+        Map<String, List<RecipeRecord>> found = new LinkedHashMap<>();
+        Set<String> indexed = index.getCategoryIds();
+        for (String id : requested) {
+            String normalized = CategoryNormalizer.normalize(id);
+            if (found.containsKey(normalized)) continue;
+            List<RecipeRecord> records = new ArrayList<>();
+            for (String category : indexed) {
+                if (normalized.equals(CategoryNormalizer.normalize(category))) records.addAll(index.getRecipesByCategory(category));
+            }
+            if (!records.isEmpty()) found.put(normalized, List.copyOf(new LinkedHashSet<>(records)));
+        }
+        return found;
+    }
+
+    static RecipeClickArea findClickArea(RecipeIndex index, List<RecipeClickArea> areas, double x, double y) {
+        for (RecipeClickArea area : areas) {
+            if (area.contains(x, y) && !findCategories(index, area.getCategoryIds()).isEmpty()) return area;
+        }
+        return null;
     }
 
     private void measureRecipes(int height) {
@@ -381,7 +419,7 @@ final class RecipeOverlayView {
             action(ui, transferX - BUTTON_SIZE - 2, y, "P", pinned, true,
                     pinned ? "Remove from Workspace comparison" : "Pin to Workspace comparison",
                     () -> state.toggleComparisonRecipe(id));
-            if (!visit.isUses()) {
+            if (visit != null && !visit.isUses()) {
                 boolean isDefault = id.equals(state.getDefaultRecipe(target()));
                 action(ui, transferX - 2 * (BUTTON_SIZE + 2), y, "D", isDefault, true,
                         isDefault ? "Clear default recipe" : "Set as default recipe",

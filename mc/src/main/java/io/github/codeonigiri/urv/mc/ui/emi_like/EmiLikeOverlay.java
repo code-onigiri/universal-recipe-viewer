@@ -9,9 +9,13 @@ import io.github.codeonigiri.urv.mc.platform.UrvClientRuntime;
 import io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics;
 import io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.Hit;
 import io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.Rect;
+import io.github.codeonigiri.urv.mc.ui.common.PluginGuiBridge;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerBridge;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerBridgeRegistry;
 import io.github.codeonigiri.urv.mc.ui.common.ViewerOverlay;
+import io.github.codeonigiri.urv.spi.ExclusionZoneLayout;
+import io.github.codeonigiri.urv.spi.GuiRect;
+import io.github.codeonigiri.urv.spi.RecipeClickArea;
 import io.github.codeonigiri.urv.state.ViewerMode;
 import io.github.codeonigiri.urv.state.ViewerState;
 import io.github.codeonigiri.urv.state.ViewerState.RecipeVisit;
@@ -54,6 +58,7 @@ public final class EmiLikeOverlay implements ViewerOverlay {
     private EditBox searchBox;
     private Rect searchBounds;
     private Rect favoriteBounds;
+    private Rect pinnedTreeBounds;
     private Rect indexBounds;
     private List<Hit> hits = List.of();
     private List<IndexEntry> results = List.of();
@@ -99,8 +104,12 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         if (screen instanceof RecipeUpdateListener listener && listener.getRecipeBookComponent().isVisible()) {
             leftLimit -= RECIPE_BOOK_SPACE;
         }
-        List<Rect2i> exclusions = new ArrayList<>();
-        for (var bridge : ViewerBridgeRegistry.active().values()) exclusions.addAll(bridge.exclusions(screen));
+        List<GuiRect> exclusions = PluginGuiBridge.exclusions(runtime.getPluginData(), screen);
+        for (var bridge : ViewerBridgeRegistry.active().values()) {
+            for (Rect2i area : bridge.exclusions(screen)) {
+                exclusions.add(new GuiRect(area.getX(), area.getY(), area.getWidth(), area.getHeight()));
+            }
+        }
         int leftWidth = Math.min(PANEL_WIDTH, leftLimit - MARGIN * 2);
         int indexX = container.left() + container.width() + MARGIN;
         int indexWidth = Math.min(PANEL_WIDTH, screen.width - indexX - MARGIN);
@@ -109,6 +118,7 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         Rect index = freePanel(indexX, indexWidth, availableHeight, SLOT + INDEX_CHROME, exclusions);
 
         OverlayGraphics ui = new OverlayGraphics(graphics, mouseX, mouseY);
+        pinnedTreeBounds = null;
         if (favorites != null) drawFavorites(ui, favorites);
         else favoriteBounds = null;
         if (index != null) drawIndex(ui, index);
@@ -131,51 +141,54 @@ public final class EmiLikeOverlay implements ViewerOverlay {
             });
             hits = ui.hits;
             updateDrag(screen, mouseX, mouseY);
-            if (ghostDrags.isEmpty()) ui.tooltip();
-            else drawDrag(ui);
+            if (ghostDrags.isEmpty()) {
+                if (modal == null && pendingDrag == null && !overPanels(mouseX, mouseY) && hitAt(mouseX, mouseY) == null) {
+                    List<Component> tooltip = clickAreaTooltip(screen, container, mouseX, mouseY);
+                    if (!tooltip.isEmpty()) ui.tooltip(tooltip);
+                }
+                ui.tooltip();
+            } else drawDrag(ui);
         } finally {
             graphics.pose().popPose();
         }
     }
 
-    private static Rect freePanel(int x, int width, int height, int minHeight, List<Rect2i> exclusions) {
-        if (width < SLOT + PADDING * 2 || height < minHeight) return null;
-        int right = x + width;
-        int bottom = MARGIN + height;
-        List<Integer> lefts = new ArrayList<>(List.of(x));
-        List<Integer> tops = new ArrayList<>(List.of(MARGIN));
-        for (Rect2i area : exclusions) {
-            int areaRight = area.getX() + area.getWidth();
-            int areaBottom = area.getY() + area.getHeight();
-            if (areaRight <= x || area.getX() >= right || areaBottom <= MARGIN || area.getY() >= bottom) continue;
-            if (areaRight > x && areaRight < right) lefts.add(areaRight);
-            if (areaBottom > MARGIN && areaBottom < bottom) tops.add(areaBottom);
+    private static Rect freePanel(int x, int width, int height, int minHeight, List<GuiRect> exclusions) {
+        return ExclusionZoneLayout.largestFreeRectangle(new GuiRect(x, MARGIN, width, height),
+                exclusions, SLOT + PADDING * 2, minHeight)
+                .map(area -> new Rect(area.getX(), area.getY(), area.getWidth(), area.getHeight())).orElse(null);
+    }
+
+    private List<Component> clickAreaTooltip(AbstractContainerScreen<?> screen, ContainerLayout container, int x, int y) {
+        List<RecipeClickArea> areas = PluginGuiBridge.clickAreas(runtime.getPluginData(), screen, container.left(), container.top());
+        RecipeClickArea area = RecipeOverlayView.findClickArea(runtime.getRecipeIndex(), areas, x, y);
+        if (area != null) {
+            return List.of(Component.literal(area.getTooltip() == null ? "Show Recipes" : area.getTooltip()));
         }
-        Rect best = null;
-        int score = 0;
-        for (int left : lefts) {
-            for (int top : tops) {
-                int panelRight = right;
-                int panelBottom = bottom;
-                for (Rect2i area : exclusions) {
-                    if (area.getX() + area.getWidth() <= left || area.getY() + area.getHeight() <= top
-                            || area.getX() >= right || area.getY() >= bottom) continue;
-                    panelRight = Math.min(panelRight, Math.max(left, area.getX()));
-                    panelBottom = Math.min(panelBottom, Math.max(top, area.getY()));
-                }
-                Rect horizontal = new Rect(left, top, panelRight - left, bottom - top);
-                Rect vertical = new Rect(left, top, right - left, panelBottom - top);
-                for (Rect candidate : List.of(horizontal, vertical)) {
-                    if (candidate.width() < SLOT + PADDING * 2 || candidate.height() < minHeight) continue;
-                    int area = candidate.width() * candidate.height();
-                    if (area > score) {
-                        score = area;
-                        best = candidate;
-                    }
-                }
-            }
+        for (var bridge : ViewerBridgeRegistry.active().values()) {
+            List<Component> tooltip = bridge.clickAreaTooltip(screen, x, y);
+            if (!tooltip.isEmpty()) return tooltip;
         }
-        return best;
+        return List.of();
+    }
+
+    private boolean openClickArea(AbstractContainerScreen<?> screen, double x, double y) {
+        ContainerLayout container = ContainerLayout.get(screen);
+        List<RecipeClickArea> areas = PluginGuiBridge.clickAreas(runtime.getPluginData(), screen, container.left(), container.top());
+        if (openClickArea(areas, x, y)) return true;
+        for (var bridge : ViewerBridgeRegistry.active().values()) {
+            if (openClickArea(bridge.clickAreas(screen, x, y), x, y)) return true;
+        }
+        return false;
+    }
+
+    private boolean openClickArea(List<RecipeClickArea> areas, double x, double y) {
+        RecipeClickArea area = RecipeOverlayView.findClickArea(runtime.getRecipeIndex(), areas, x, y);
+        if (area == null) return false;
+        cancelDrag();
+        hits = List.of();
+        modal = new RecipeOverlayView(runtime, area.getCategoryIds(), this::closeModal);
+        return true;
     }
 
     private void refreshResults() {
@@ -265,7 +278,8 @@ public final class EmiLikeOverlay implements ViewerOverlay {
 
     private void drawPinnedTree(OverlayGraphics ui, int x, int y, int width, int height) {
         int panelHeight = Math.min(height, 128);
-        ui.panel(new Rect(x, y, width, panelHeight));
+        pinnedTreeBounds = new Rect(x, y, width, panelHeight);
+        ui.panel(pinnedTreeBounds);
         ui.center("Crafting tree", new Rect(x, y + 2, width, 14), TEXT);
         EntryKey target = state.getPinnedTarget();
         if (target == null) {
@@ -323,7 +337,8 @@ public final class EmiLikeOverlay implements ViewerOverlay {
         if (hit != null) {
             if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
                 if (hit.action() != null) hit.action().run();
-                else if (modal == null && !ViewerBridgeRegistry.active().isEmpty()
+                else if (modal == null && (!ViewerBridgeRegistry.active().isEmpty()
+                        || !runtime.getPluginData().getGhostSlots().isEmpty())
                         && (inPanel(indexBounds, x, y) || inPanel(favoriteBounds, x, y))) {
                     cancelDrag();
                     pendingDrag = new PendingDrag(hit.key(), x, y);
@@ -337,12 +352,21 @@ public final class EmiLikeOverlay implements ViewerOverlay {
             modal.delegateMousePressed(x, y, button, modifiers());
             return true;
         }
-        return inPanel(indexBounds, x, y) || inPanel(favoriteBounds, x, y);
+        return overPanels(x, y) || button == GLFW.GLFW_MOUSE_BUTTON_LEFT && openClickArea(screen, x, y);
+    }
+
+    private boolean overPanels(double x, double y) {
+        return inPanel(indexBounds, x, y) || inPanel(favoriteBounds, x, y) || inPanel(pinnedTreeBounds, x, y);
     }
 
     @Override
     public boolean mouseDragged(AbstractContainerScreen<?> screen, double x, double y, int button, double dx, double dy) {
-        return screen == activeScreen && modal != null && modal.delegateMouseDragged(x, y, button, dx, dy);
+        if (screen != activeScreen) return false;
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && pendingDrag != null) {
+            updateDrag(screen, x, y);
+            return true;
+        }
+        return modal != null && modal.delegateMouseDragged(x, y, button, dx, dy);
     }
 
     @Override
@@ -381,6 +405,8 @@ public final class EmiLikeOverlay implements ViewerOverlay {
             var drag = bridge.startDrag(screen, pendingDrag.key());
             if (drag != null) ghostDrags.add(drag);
         }
+        var nativeDrag = PluginGuiBridge.startDrag(runtime.getPluginData(), screen, pendingDrag.key());
+        if (nativeDrag != null) ghostDrags.add(nativeDrag);
     }
 
     private void drawDrag(OverlayGraphics ui) {
@@ -523,6 +549,10 @@ public final class EmiLikeOverlay implements ViewerOverlay {
     }
 
     private void goBack() {
+        if (modal != null && modal.target() == null) {
+            closeModal();
+            return;
+        }
         RecipeVisit visit = state.back();
         if (visit != null) show(visit, false);
         else if (modal != null) closeModal();

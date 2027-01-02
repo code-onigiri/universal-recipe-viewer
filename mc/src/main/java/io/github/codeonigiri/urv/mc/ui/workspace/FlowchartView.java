@@ -37,6 +37,7 @@ final class FlowchartView {
     private EntryKey target;
     private long batch;
     private long revision;
+    private long scopeRevision = -1;
     private CraftingTreePlan plan;
     private final List<Position> nodes = new ArrayList<>();
     private int selected;
@@ -46,9 +47,6 @@ final class FlowchartView {
     private Rect inspector;
     private Rect raw;
     private Rect surplus;
-    private double zoom = 1;
-    private double panX;
-    private double panY;
     private boolean pressed;
     private boolean moved;
     private double pressX;
@@ -96,19 +94,25 @@ final class FlowchartView {
         }
         int tools = x + width - 100;
         ui.button(new Rect(tools, y, 14, 16), "−", false, () -> zoomCenter(0.8));
-        ui.center(Math.round(zoom * 100) + "%", new Rect(tools + 14, y, 32, 16), MUTED);
+        ui.center(Math.round(state.getFlowchartZoom() * 100) + "%", new Rect(tools + 14, y, 32, 16), MUTED);
         ui.button(new Rect(tools + 46, y, 14, 16), "+", false, () -> zoomCenter(1.25));
         ui.button(new Rect(tools + 62, y, 38, 16), "Reset", false, this::resetCamera);
     }
 
-    private void updatePlan(EntryKey nextTarget) {
+    void updatePlan(EntryKey nextTarget) {
         boolean targetChanged = !Objects.equals(target, nextTarget);
         var next = runtime.getPlanner();
         long nextBatch = state.getBatchSize();
         long nextRevision = state.getDefaultRecipeRevision();
-        if (!targetChanged && planner == next && batch == nextBatch && revision == nextRevision) return;
-        var previous = nodes.isEmpty() ? null : nodes.get(selected).node();
-        if (targetChanged) resetCamera();
+        long nextScopeRevision = runtime.getWorldScopeRevision();
+        boolean scopeChanged = scopeRevision != nextScopeRevision;
+        if (!scopeChanged && !targetChanged && planner == next && batch == nextBatch && revision == nextRevision) return;
+        var previous = scopeChanged || nodes.isEmpty() ? null : nodes.get(selected).node();
+        if (scopeChanged) {
+            scopeRevision = nextScopeRevision;
+            rawScroll = 0;
+            surplusScroll = 0;
+        } else if (targetChanged && target != null && nextTarget != null) resetCamera();
         target = nextTarget;
         planner = next;
         batch = nextBatch;
@@ -209,6 +213,7 @@ final class FlowchartView {
                 int text = surface == PANEL ? TEXT : WHITE;
                 ui.node(box, surface, i == selected);
                 String name = ui.entryLabel(node.getTarget(), node.getNeededAmount());
+                double zoom = state.getFlowchartZoom();
                 if (zoom >= 0.75) {
                     if (zoom >= 0.85) ui.item(box.x() + 4, box.y() + (box.height() - 16) / 2, node.getTarget());
                     int indent = zoom >= 0.85 ? 24 : 4;
@@ -326,8 +331,10 @@ final class FlowchartView {
     private Rect box(Position position) {
         double graphY = (position.first + (position.last - position.first) / 2.0
                 - nodes.get(0).last / 2.0) * ROW_STEP - NODE_HEIGHT / 2.0;
-        return new Rect((int) (originX() + panX + position.depth * COLUMN_STEP * zoom),
-                (int) (originY() + panY + graphY * zoom), (int) (NODE_WIDTH * zoom), (int) (NODE_HEIGHT * zoom));
+        double zoom = state.getFlowchartZoom();
+        return new Rect((int) (originX() + state.getFlowchartPanX() + position.depth * COLUMN_STEP * zoom),
+                (int) (originY() + state.getFlowchartPanY() + graphY * zoom),
+                (int) (NODE_WIDTH * zoom), (int) (NODE_HEIGHT * zoom));
     }
 
     private double originX() {
@@ -347,17 +354,17 @@ final class FlowchartView {
     }
 
     private void zoomAt(double factor, double x, double y) {
+        double zoom = state.getFlowchartZoom();
         double next = Math.max(0.35, Math.min(2.5, zoom * factor));
         double scale = next / zoom;
-        panX = x - originX() - (x - originX() - panX) * scale;
-        panY = y - originY() - (y - originY() - panY) * scale;
-        zoom = next;
+        state.setFlowchartPan(x - originX() - (x - originX() - state.getFlowchartPanX()) * scale,
+                y - originY() - (y - originY() - state.getFlowchartPanY()) * scale);
+        state.setFlowchartZoom(next);
     }
 
     private void resetCamera() {
-        zoom = 1;
-        panX = 0;
-        panY = 0;
+        state.setFlowchartZoom(1);
+        state.setFlowchartPan(0, 0);
         rawScroll = 0;
         surplusScroll = 0;
     }
@@ -373,8 +380,7 @@ final class FlowchartView {
     void drag(double dx, double dy) {
         if (!pressed || dx == 0 && dy == 0) return;
         moved = true;
-        panX += dx;
-        panY += dy;
+        state.setFlowchartPan(state.getFlowchartPanX() + dx, state.getFlowchartPanY() + dy);
     }
 
     void release(double x, double y) {

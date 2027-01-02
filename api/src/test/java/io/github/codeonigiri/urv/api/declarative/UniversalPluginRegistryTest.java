@@ -3,6 +3,7 @@ package io.github.codeonigiri.urv.api.declarative;
 import io.github.codeonigiri.urv.api.UniversalRecipePlugin;
 import io.github.codeonigiri.urv.dedup.RecipeDeduplicator;
 import io.github.codeonigiri.urv.index.RecipeIndex;
+import io.github.codeonigiri.urv.ir.EntryDomain;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,7 @@ public class UniversalPluginRegistryTest {
         UniversalPluginRegistry registry = new UniversalPluginRegistry();
         PluginData snapshot = registry.collect(NO_PROVIDERS);
         assertTrue(snapshot.getCategories().isEmpty());
+        assertTrue(snapshot.getDomains().isEmpty());
         assertTrue(snapshot.getRecipes().isEmpty());
         assertTrue(snapshot.getTransfers().isEmpty());
         assertTrue(snapshot.getFailures().isEmpty());
@@ -33,6 +35,29 @@ public class UniversalPluginRegistryTest {
         assertThrows(UnsupportedOperationException.class, () -> snapshot.getTransfers().add(null));
         assertThrows(UnsupportedOperationException.class, () -> snapshot.getFailures().add(null));
         assertThrows(NullPointerException.class, () -> registry.register(null));
+    }
+
+    @Test
+    void collectsDomainsInAnImmutableSnapshotAndSandboxesRegistration() {
+        EntryDomain heat = EntryDomain.custom("test:heat", "K");
+        UniversalRecipePlugin plugin = new UniversalRecipePlugin() {
+            @Override
+            public void registerDomains(DomainRegistrar registrar) {
+                registrar.register(heat);
+                registrar.register(null);
+            }
+
+            @Override
+            public void registerRecipes(RecipeRegistrar registrar) {
+                registrar.register(RecipeBuilder.builder("test:heat", "test:heater")
+                        .customOutput(heat, "test:heat", 20, "K").build());
+            }
+        };
+        PluginData data = new UniversalPluginRegistry().register(plugin).collect(NO_PROVIDERS);
+        assertEquals(Collections.singletonList(heat), data.getDomains());
+        assertEquals(1, data.getRecipes().size());
+        assertEquals(1, data.getFailures().size());
+        assertThrows(UnsupportedOperationException.class, () -> data.getDomains().clear());
     }
 
     @Test

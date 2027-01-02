@@ -494,7 +494,7 @@ final class RecipeOverlayView {
             rebuildTree();
         }
         ui.button(new Rect(x, y, 17, 16), "−", false, () -> changeBatch(-1));
-        ui.center("Batch: " + batch, new Rect(x + 19, y, 70, 16), TEXT);
+        ui.center("Batch: " + target().withAmount(batch).formatAmount(), new Rect(x + 19, y, 70, 16), TEXT);
         ui.button(new Rect(x + 91, y, 17, 16), "+", false, () -> changeBatch(1));
         ui.button(new Rect(x + width - 52, y, 52, 16), pinned ? "Unpin" : "Pin", pinned, () -> {
             if (pinned) state.unpinTree();
@@ -518,10 +518,13 @@ final class RecipeOverlayView {
                 continue;
             }
             ui.slot(x + indent, lineY, row.key());
-            ui.text(row.amount() + "× " + ui.name(row.key()) + row.label(),
+            String name = row.amount() instanceof Double expected ? ui.expectedLabel(row.key(), expected)
+                    : ui.entryLabel(row.key(), row.amount().longValue());
+            ui.text(name + row.label(),
                     x + indent + 21, lineY + 5, width - indent - 23, row.color());
         }
-        ui.text(plan.getTotalCrafts() + " crafts" + (treeRows.size() > visibleTreeRows ? "  ·  Scroll for more" : ""),
+        ui.text(plan.getTotalCrafts() + " crafts" + (plan.hasCycles() ? "  ·  Cycles detected" : "")
+                        + (treeRows.size() > visibleTreeRows ? "  ·  Scroll for more" : ""),
                 x + 2, bottom - 10, width - 4, MUTED);
     }
 
@@ -539,7 +542,8 @@ final class RecipeOverlayView {
         while (!remaining.isEmpty()) {
             NodeDepth current = remaining.pop();
             CraftingTreeNode node = current.node();
-            String suffix = node.isCycleDetected() ? " (cycle)" : node.getRecipe() == null ? " (raw)" : "";
+            String suffix = node.isCycleDetected() ? " (cycle)" : node.getRecipe() == null ? " (raw)"
+                    : node.isProbabilistic() ? " (expected)" : "";
             int color = node.isCycleDetected() ? 0xFFB02020 : TEXT;
             rows.add(new TreeRow(node.getTarget(), node.getNeededAmount(), current.depth(), suffix, color));
             List<CraftingTreeNode> children = node.getChildren();
@@ -549,10 +553,13 @@ final class RecipeOverlayView {
         }
         addSummary(rows, "Raw ingredients", plan.getRawIngredients());
         addSummary(rows, "Surplus outputs", plan.getSurplusByproducts());
+        addSummary(rows, "Reused surplus", plan.getReusedSurplus());
+        addSummary(rows, "Expected byproducts", plan.getExpectedByproducts());
+        addSummary(rows, "Net balance (guaranteed)", plan.getNetBalance());
         treeRows = rows;
     }
 
-    private static void addSummary(List<TreeRow> rows, String heading, Map<EntryKey, Long> items) {
+    private static void addSummary(List<TreeRow> rows, String heading, Map<EntryKey, ? extends Number> items) {
         if (items.isEmpty()) return;
         rows.add(new TreeRow(null, 0, 0, heading, TEXT));
         items.forEach((key, amount) -> rows.add(new TreeRow(key, amount, 0, "", TEXT)));
@@ -592,5 +599,5 @@ final class RecipeOverlayView {
     record RecipePage(int start, int end, int height) { }
     private record VisibleCanvas(DelegateCanvas.Layout layout, Rect bounds, DelegateCanvas canvas) { }
     private record NodeDepth(CraftingTreeNode node, int depth) { }
-    private record TreeRow(EntryKey key, long amount, int depth, String label, int color) { }
+    private record TreeRow(EntryKey key, Number amount, int depth, String label, int color) { }
 }

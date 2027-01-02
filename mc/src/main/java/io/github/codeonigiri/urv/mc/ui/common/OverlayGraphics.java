@@ -9,8 +9,11 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public final class OverlayGraphics {
     public static final int SLOT = 18;
@@ -152,7 +155,9 @@ public final class OverlayGraphics {
         hits.add(new Hit(box, key, null));
         if (hover) {
             tooltip = stack(key);
-            tooltipText = tooltip.isEmpty() ? List.of(Component.literal(key.getId())) : List.of();
+            tooltipText = !tooltip.isEmpty() ? List.of() : key.getType() == EntryKey.Type.ITEM
+                    ? List.of(Component.literal(key.getId()))
+                    : List.of(Component.literal(key.getId()), Component.literal(key.formatAmount()));
             tooltipExtra = extra;
         }
     }
@@ -164,8 +169,11 @@ public final class OverlayGraphics {
             graphics.renderItemDecorations(minecraft.font, stack, x, y);
         } else {
             for (var bridge : ViewerBridgeRegistry.active().values()) {
-                if (bridge.drawIngredient(graphics, key, x, y)) break;
+                if (bridge.drawIngredient(graphics, key, x, y)) return;
             }
+            String symbol = key.getDomain().substring(0, 1).toUpperCase(Locale.ROOT);
+            graphics.drawString(minecraft.font, symbol, x + (16 - minecraft.font.width(symbol)) / 2,
+                    y + 4, WHITE, true);
         }
     }
 
@@ -176,6 +184,17 @@ public final class OverlayGraphics {
     public String name(EntryKey key) {
         ItemStack stack = stack(key);
         return stack.isEmpty() ? key.getId() : stack.getHoverName().getString();
+    }
+
+    public String entryLabel(EntryKey key, long amount) {
+        return key.getUnit().isEmpty() ? amount + "× " + name(key)
+                : key.withAmount(amount).formatAmount() + " " + name(key);
+    }
+
+    public String expectedLabel(EntryKey key, double amount) {
+        String formatted = BigDecimal.valueOf(amount).round(new MathContext(4)).stripTrailingZeros().toPlainString();
+        return key.getUnit().isEmpty() ? formatted + "× " + name(key)
+                : formatted + " " + key.getUnit() + " " + name(key);
     }
 
     public void tooltip() {

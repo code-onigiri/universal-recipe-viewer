@@ -3,6 +3,7 @@ package io.github.codeonigiri.urv.api.declarative;
 import io.github.codeonigiri.urv.api.UniversalRecipePlugin;
 import io.github.codeonigiri.urv.dedup.CategoryNormalizer;
 import io.github.codeonigiri.urv.dedup.SandboxFailure;
+import io.github.codeonigiri.urv.ir.EntryDomain;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
 
@@ -45,11 +46,12 @@ public final class UniversalPluginRegistry {
             collector.collect(service);
         }
         return new PluginData(collector.categories, collector.recipesWithCategoryCatalysts(),
-                collector.transfers, collector.failures);
+                collector.transfers, collector.failures, collector.domains);
     }
 
     private static final class Collector {
         private final List<CategoryDefinition> categories = new ArrayList<>();
+        private final List<EntryDomain> domains = new ArrayList<>();
         private final List<RecipeRecord> recipes = new ArrayList<>();
         private final List<TransferDefinition> transfers = new ArrayList<>();
         private final List<SandboxFailure> failures = new ArrayList<>();
@@ -79,7 +81,8 @@ public final class UniversalPluginRegistry {
             if (catalysts.equals(recipe.getCatalysts())) return recipe;
             return new RecipeRecord(recipe.getRecipeId(), recipe.getCategoryId(), recipe.getInputs(),
                     recipe.getOutputs(), catalysts, recipe.getSource(), recipe.getLayout(), recipe.getTransferKey(),
-                    recipe.getDurationTicks(), recipe.getEnergyCost(), recipe.getEnergyUnit());
+                    recipe.getDurationTicks(), recipe.getEnergyCost(), recipe.getEnergyUnit(),
+                    recipe.supportsCraftingTree());
         }
 
         private void collect(UniversalRecipePlugin plugin) {
@@ -93,6 +96,8 @@ public final class UniversalPluginRegistry {
                 failures.add(new SandboxFailure(className, "getPluginId", exception));
                 id = className;
             }
+            run(id, "registerDomains", () -> plugin.registerDomains(
+                    domain -> domains.add(Objects.requireNonNull(domain, "domain"))));
             run(id, "registerCategories", () -> plugin.registerCategories(
                     category -> categories.add(Objects.requireNonNull(category, "category"))));
             run(id, "registerRecipes", () -> plugin.registerRecipes(

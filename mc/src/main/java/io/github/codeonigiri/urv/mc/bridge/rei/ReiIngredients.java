@@ -3,6 +3,8 @@ package io.github.codeonigiri.urv.mc.bridge.rei;
 import dev.architectury.fluid.FluidStack;
 import io.github.codeonigiri.urv.index.IndexEntry;
 import io.github.codeonigiri.urv.ir.EntryKey;
+import io.github.codeonigiri.urv.mc.bridge.BridgeIngredientDomains;
+import io.github.codeonigiri.urv.mc.platform.FluidAmounts;
 import io.github.codeonigiri.urv.mc.platform.PlatformStackHandle;
 import me.shedaniel.math.Point;
 import me.shedaniel.rei.api.client.gui.widgets.Tooltip;
@@ -55,12 +57,14 @@ final class ReiIngredients {
             /*var tag = fluid.getTag();
             String metadata = tag == null || tag.isEmpty() ? null : new net.minecraft.nbt.StringTagVisitor().visit(tag);
             *///?}
-            return new EntryKey(EntryKey.Type.FLUID, id.toString(), metadata, fluid.getAmount(), 1);
+            return FluidAmounts.fromNative(id.toString(), metadata, fluid.getAmount(), 1);
         }
         var normalized = stack.normalize();
         long hash = normalized.getDefinition().hash(normalized, normalized.getValue(), ComparisonContext.EXACT);
-        return new EntryKey(EntryKey.Type.CUSTOM, stack.getType().getId() + "/" + id,
-                Long.toUnsignedString(hash), 1, 1);
+        String typeId = stack.getType().getId().toString();
+        String entryId = id == null ? typeId : id.toString();
+        return EntryKey.of(BridgeIngredientDomains.classify(typeId, entryId),
+                entryId, Long.toUnsignedString(hash), 1, 1);
     }
 
     EntryStack<?> find(EntryKey key) {
@@ -71,7 +75,8 @@ final class ReiIngredients {
         if (stack == null) stack = recipeStacks.get(key.identityKey());
         if (stack == null) return EntryStack.empty();
         if (stack.getValue() instanceof FluidStack fluid) {
-            return EntryStacks.of(fluid.copyWithAmount(key.getAmount()));
+            long amount = FluidAmounts.toNative(key);
+            return amount <= 0 ? EntryStack.empty() : EntryStacks.of(fluid.copyWithAmount(amount));
         }
         return stack;
     }

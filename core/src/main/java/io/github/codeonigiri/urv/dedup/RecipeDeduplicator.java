@@ -16,6 +16,8 @@ import java.util.Set;
 
 public final class RecipeDeduplicator {
     private static final Comparator<EntryKey> ENTRY_ORDER = Comparator.comparing(EntryKey::getType)
+            .thenComparing(EntryKey::getDomain)
+            .thenComparing(EntryKey::getUnit)
             .thenComparing(EntryKey::getId)
             .thenComparing(EntryKey::getCanonicalTagHash, Comparator.nullsFirst(Comparator.naturalOrder()))
             .thenComparingLong(EntryKey::getAmount);
@@ -100,14 +102,15 @@ public final class RecipeDeduplicator {
                 transfer = duplicate;
             }
             for (EntryKey output : duplicate.getOutputs()) {
-                if (existing.add(output.identityKey())) outputs.add(output);
+                if ((!winner.supportsCraftingTree() || duplicate.supportsCraftingTree())
+                        && existing.add(output.identityKey())) outputs.add(output);
             }
         }
         if (outputs.size() == winner.getOutputs().size() && transfer == winner
                 && category.equals(winner.getCategoryId())) return winner;
         return new RecipeRecord(winner.getRecipeId(), category, winner.getInputs(), outputs,
                 winner.getCatalysts(), winner.getSource(), transfer.getLayout(), transfer.getTransferKey(),
-                winner.getDurationTicks(), winner.getEnergyCost(), winner.getEnergyUnit());
+                winner.getDurationTicks(), winner.getEnergyCost(), winner.getEnergyUnit(), winner.supportsCraftingTree());
     }
 
     private static List<EntryKey> canonicalEntries(List<EntryKey> entries) {

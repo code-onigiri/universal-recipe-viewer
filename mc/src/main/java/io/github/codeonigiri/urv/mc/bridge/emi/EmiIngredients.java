@@ -5,6 +5,8 @@ import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
 import io.github.codeonigiri.urv.index.IndexEntry;
 import io.github.codeonigiri.urv.ir.EntryKey;
+import io.github.codeonigiri.urv.mc.bridge.BridgeIngredientDomains;
+import io.github.codeonigiri.urv.mc.platform.FluidAmounts;
 import io.github.codeonigiri.urv.mc.platform.PlatformStackHandle;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -30,13 +32,13 @@ final class EmiIngredients {
                 }).distinct().toList();
     }
 
-    private EntryKey key(EmiStack stack, long amount, double chance) {
+    private EntryKey key(EmiStack stack, long amount, float nativeChance) {
+        double chance = Double.parseDouble(Float.toString(nativeChance));
         var item = stack.getItemStack();
         if (!item.isEmpty()) {
             var identity = new PlatformStackHandle(item).toEntryKey(Minecraft.getInstance());
-            return new EntryKey(identity.getType(), identity.getId(), identity.getCanonicalTagHash(), amount, chance);
+            return identity.withAmount(amount).withChance(chance);
         }
-        EntryKey.Type type = stack.getKey() instanceof Fluid ? EntryKey.Type.FLUID : EntryKey.Type.CUSTOM;
         //? if >=1.21 {
         var changes = stack.getComponentChanges();
         String metadata = changes == null || changes.isEmpty() ? null : changes.toString();
@@ -44,7 +46,10 @@ final class EmiIngredients {
         /*var tag = stack.getNbt();
         String metadata = tag == null || tag.isEmpty() ? null : new net.minecraft.nbt.StringTagVisitor().visit(tag);
         *///?}
-        return new EntryKey(type, stack.getId().toString(), metadata, amount, chance);
+        String id = stack.getId().toString();
+        if (stack.getKey() instanceof Fluid) return FluidAmounts.fromNative(id, metadata, amount, chance);
+        return EntryKey.of(BridgeIngredientDomains.classify(stack.getClass().getName(), id),
+                id, metadata, amount, chance);
     }
 
     EmiStack find(EntryKey key) {
@@ -53,7 +58,9 @@ final class EmiIngredients {
         }
         EmiStack stack = indexStacks.get(key.identityKey());
         if (stack == null) stack = recipeStacks.get(key.identityKey());
-        return stack == null ? EmiStack.EMPTY : stack.copy().setAmount(key.getAmount());
+        if (stack == null) return EmiStack.EMPTY;
+        long amount = stack.getKey() instanceof Fluid ? FluidAmounts.toNative(key) : key.getAmount();
+        return amount <= 0 ? EmiStack.EMPTY : stack.copy().setAmount(amount);
     }
 
     List<IndexEntry> collect() {

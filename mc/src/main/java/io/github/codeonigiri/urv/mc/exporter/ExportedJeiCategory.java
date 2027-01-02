@@ -4,6 +4,7 @@ import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.ArrowWidget;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.LabelWidget;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.SlotWidget;
 import io.github.codeonigiri.urv.ir.EntryKey;
+import io.github.codeonigiri.urv.mc.platform.FluidAmounts;
 import io.github.codeonigiri.urv.mc.platform.OutputChance;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IIngredientAcceptor;
@@ -96,7 +97,7 @@ public final class ExportedJeiCategory implements IRecipeCategory<ExportedJeiRec
             target.addItemStack(stack);
         } else {
             var fluid = ExportedRecipes.fluid(entry);
-            if (fluid != null) target.addFluidStack(fluid, entry.getAmount());
+            if (fluid != null) target.addFluidStack(fluid, FluidAmounts.toNative(entry));
         }
     }
 
@@ -107,7 +108,7 @@ public final class ExportedJeiCategory implements IRecipeCategory<ExportedJeiRec
         }
         Fluid fluid = ExportedRecipes.fluid(entry);
         return fluid != null && isDisplayedFluid(view, helpers.getPlatformFluidHelper().getFluidIngredientType(),
-                fluid, entry.getAmount());
+                fluid, FluidAmounts.toNative(entry));
     }
 
     private <T> boolean isDisplayedFluid(IRecipeSlotView view, IIngredientTypeWithSubtypes<Fluid, T> type,

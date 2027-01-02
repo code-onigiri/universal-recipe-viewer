@@ -32,6 +32,7 @@ final class JeiRecipeSource implements RecipeSourceSpi {
 
     @Override
     public List<RecipeRecord> getRecipes() {
+        ingredients.clearRecipeIngredients();
         List<RecipeRecord> records = new ArrayList<>();
         try (var categories = runtime.getRecipeManager().createRecipeCategoryLookup().get()) {
             categories.forEach(category -> collectCategory(category, records));
@@ -50,7 +51,7 @@ final class JeiRecipeSource implements RecipeSourceSpi {
             var focus = runtime.getJeiHelpers().getFocusFactory().getEmptyFocusGroup();
             List<EntryKey> catalysts;
             try (var lookup = manager.createRecipeCatalystLookup(type).get()) {
-                catalysts = lookup.map(ingredients::key).toList();
+                catalysts = lookup.map(ingredients::recipeKey).toList();
             }
             try (var recipes = manager.createRecipeLookup(type).get()) {
                 recipes.forEach(recipe -> {
@@ -76,17 +77,17 @@ final class JeiRecipeSource implements RecipeSourceSpi {
         for (IRecipeSlotView slot : layout.getRecipeSlotsView().getSlotViews()) {
             switch (slot.getRole()) {
                 case INPUT -> {
-                    List<EntryKey> alternatives = slot.getAllIngredients().map(ingredients::key).distinct().toList();
+                    List<EntryKey> alternatives = slot.getAllIngredients().map(ingredients::recipeKey).distinct().toList();
                     if (!alternatives.isEmpty()) inputs.add(new SimpleIngredientNode(alternatives));
                 }
-                case OUTPUT -> slot.getAllIngredients().map(ingredients::key).forEach(outputs::add);
-                case CATALYST -> slot.getAllIngredients().map(ingredients::key).forEach(catalysts::add);
+                case OUTPUT -> slot.getAllIngredients().map(ingredients::recipeKey).forEach(outputs::add);
+                case CATALYST -> slot.getAllIngredients().map(ingredients::recipeKey).forEach(catalysts::add);
                 default -> { }
             }
         }
         R recipe = layout.getRecipe();
         if (recipe instanceof IJeiIngredientInfoRecipe info) {
-            List<EntryKey> entries = info.getIngredients().stream().map(ingredients::key).toList();
+            List<EntryKey> entries = info.getIngredients().stream().map(ingredients::recipeKey).toList();
             outputs.addAll(entries);
             catalysts.addAll(entries);
         }

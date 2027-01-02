@@ -7,6 +7,7 @@ import io.github.codeonigiri.urv.dedup.CategoryNormalizer;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
+import io.github.codeonigiri.urv.mc.platform.FluidAmounts;
 import io.github.codeonigiri.urv.mc.platform.PlatformStackHandle;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -90,7 +91,7 @@ final class ExportedRecipes {
     }
 
     static Fluid fluid(EntryKey entry) {
-        if (entry == null || entry.getType() != EntryKey.Type.FLUID || entry.getAmount() <= 0) return null;
+        if (entry == null || entry.getType() != EntryKey.Type.FLUID || FluidAmounts.toNative(entry) == 0) return null;
         ResourceLocation id = ResourceLocation.tryParse(entry.getId());
         return id != null && BuiltInRegistries.FLUID.containsKey(id) ? BuiltInRegistries.FLUID.get(id) : null;
     }

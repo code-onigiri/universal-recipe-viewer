@@ -3,6 +3,7 @@ package io.github.codeonigiri.urv.mc.exporter;
 import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
+import io.github.codeonigiri.urv.mc.platform.FluidAmounts;
 import me.shedaniel.rei.api.common.category.CategoryIdentifier;
 import me.shedaniel.rei.api.common.display.Display;
 import me.shedaniel.rei.api.common.entry.EntryIngredient;
@@ -51,6 +52,6 @@ public final class ExportedReiDisplay implements Display {
         var item = ExportedRecipes.item(entry);
         if (!item.isEmpty()) return EntryStacks.of(item);
         var fluid = ExportedRecipes.fluid(entry);
-        return fluid == null ? EntryStack.empty() : EntryStacks.of(fluid, entry.getAmount());
+        return fluid == null ? EntryStack.empty() : EntryStacks.of(fluid, FluidAmounts.toNative(entry));
     }
 }

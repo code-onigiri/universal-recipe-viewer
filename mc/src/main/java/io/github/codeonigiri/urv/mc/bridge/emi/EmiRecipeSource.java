@@ -65,9 +65,6 @@ final class EmiRecipeSource implements RecipeSourceSpi {
                 collectRemainders(input, outputs);
             }
         }
-        if (!recipe.supportsRecipeTree()) {
-            outputs = outputs.stream().map(EmiRecipeSource::displayOnly).toList();
-        }
         List<EntryKey> catalysts = new ArrayList<>();
         for (var catalyst : recipe.getCatalysts()) catalysts.addAll(ingredients.keys(catalyst));
         catalysts.addAll(workstations.computeIfAbsent(category, key -> current.getWorkstations(key).stream()
@@ -75,7 +72,8 @@ final class EmiRecipeSource implements RecipeSourceSpi {
         var layout = new EmiDelegateLayout(recipe, ingredients, category.getName().getString());
         String recipeId = id == null ? null : id.toString();
         return new RecipeRecord(recipeId, category.getId().toString(), inputs, outputs,
-                catalysts.stream().distinct().toList(), RecipeRecord.Source.EMI, layout, recipeId);
+                catalysts.stream().distinct().toList(), RecipeRecord.Source.EMI, layout, recipeId,
+                0, 0, null, recipe.supportsRecipeTree());
     }
 
     private void collectRemainders(EmiIngredient input, List<EntryKey> outputs) {
@@ -90,11 +88,6 @@ final class EmiRecipeSource implements RecipeSourceSpi {
                 returned.merge(returnedKey, 1, Integer::sum);
             }
         }
-        returned.forEach((key, count) -> outputs.add(count == stacks.size() ? key : displayOnly(key)));
-    }
-
-    private static EntryKey displayOnly(EntryKey output) {
-        return output.getChance() < 1 ? output : new EntryKey(output.getType(), output.getId(),
-                output.getCanonicalTagHash(), output.getAmount(), 0);
+        returned.forEach((key, count) -> outputs.add(count == stacks.size() ? key : key.withChance(0)));
     }
 }

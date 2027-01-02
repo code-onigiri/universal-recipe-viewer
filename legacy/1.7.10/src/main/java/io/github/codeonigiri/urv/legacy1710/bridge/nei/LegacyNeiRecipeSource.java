@@ -72,23 +72,37 @@ public final class LegacyNeiRecipeSource implements RecipeSourceSpi {
     private void collect(List<RecipeRecord> records, ICraftingHandler handler, String category, int index) {
         PositionedStack result = handler.getResultStack(index);
         EntryKey output = result == null ? null : LegacyEntryKeys.fromItem(result.item);
-        if (output == null) return;
-        List<List<EntryKey>> slots = new ArrayList<>();
         List<PositionedStack> ingredients = handler.getIngredientStacks(index);
         if (ingredients == null) return;
-        for (PositionedStack slot : ingredients) {
-            Set<EntryKey> variants = new LinkedHashSet<>();
-            if (slot != null && slot.items != null) {
-                for (ItemStack stack : slot.items) variants.addAll(LegacyVanillaRecipeCollector.inputKeys(stack));
+        List<PositionedStack> others = handler.getOtherStacks(index);
+        List<EntryKey> additionalOutputs = new ArrayList<>();
+        List<List<EntryKey>> additionalInputs = new ArrayList<>();
+        if (others != null) {
+            for (PositionedStack slot : others) {
+                if (result == null) {
+                    EntryKey key = slot == null ? null : LegacyEntryKeys.fromItem(slot.item);
+                    if (key != null) additionalOutputs.add(key);
+                } else {
+                    additionalInputs.add(inputKeys(slot));
+                }
             }
-            slots.add(new ArrayList<>(variants));
         }
+        List<List<EntryKey>> slots = new ArrayList<>();
+        for (PositionedStack slot : ingredients) slots.add(inputKeys(slot));
         String key = "nei:" + transfers.size();
-        RecipeRecord record = record(category, slots, output, key);
+        RecipeRecord record = record(category, slots, output, additionalInputs, additionalOutputs, key);
         if (record != null) {
             transfers.put(key, new TransferRecipe(handler, index));
             records.add(record);
         }
+    }
+
+    private static List<EntryKey> inputKeys(PositionedStack slot) {
+        Set<EntryKey> variants = new LinkedHashSet<>();
+        if (slot != null && slot.items != null) {
+            for (ItemStack stack : slot.items) variants.addAll(LegacyVanillaRecipeCollector.inputKeys(stack));
+        }
+        return new ArrayList<>(variants);
     }
 
     static String category(String overlay, String handlerName) {
@@ -98,8 +112,13 @@ public final class LegacyNeiRecipeSource implements RecipeSourceSpi {
         return "nei:" + name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._/-]+", "_");
     }
 
-    static RecipeRecord record(String category, List<List<EntryKey>> slots, EntryKey output, String transferKey) {
-        if (output == null) return null;
+    static RecipeRecord record(String category, List<List<EntryKey>> ingredients, EntryKey output,
+                               List<List<EntryKey>> additionalInputs, List<EntryKey> additionalOutputs,
+                               String transferKey) {
+        List<EntryKey> outputs = output == null ? additionalOutputs : Collections.singletonList(output);
+        if (outputs.isEmpty()) return null;
+        List<List<EntryKey>> slots = new ArrayList<>(ingredients);
+        slots.addAll(additionalInputs);
         List<IngredientNode> inputs = new ArrayList<>();
         for (List<EntryKey> slot : slots) {
             if (!slot.isEmpty()) inputs.add(new SimpleIngredientNode(slot));
@@ -107,7 +126,6 @@ public final class LegacyNeiRecipeSource implements RecipeSourceSpi {
         int cols = Math.max(1, Math.min(3, slots.size()));
         int rows = Math.max(1, (slots.size() + cols - 1) / cols);
         int duration = LegacyVanillaRecipeCollector.SMELTING.equals(category) ? 200 : 0;
-        List<EntryKey> outputs = Collections.singletonList(output);
         List<EntryKey> catalysts = LegacyVanillaRecipeCollector.CRAFTING.equals(category)
                 ? Collections.singletonList(EntryKey.item("minecraft:crafting_table", 1))
                 : duration != 0 ? Collections.singletonList(EntryKey.item("minecraft:furnace", 1))

@@ -34,17 +34,32 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.BACKDROP;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.MUTED;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.RECESS;
+import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.SLOT;
 import static io.github.codeonigiri.urv.mc.ui.common.OverlayGraphics.TEXT;
 
 final class RecipeOverlayView {
     private static final Map<String, String> CATEGORIES = Map.of(
             "crafting", "Crafting", "smelting", "Smelting", "blasting", "Blasting", "smoking", "Smoking",
-            "campfire", "Campfire", "stonecutting", "Stonecutting", "smithing", "Smithing");
+            "campfire", "Campfire", "stonecutting", "Stonecutting", "smithing", "Smithing",
+            "brewing", "Brewing", "tag", "Tag");
+    private static final Map<String, String> CATEGORY_ICONS = Map.of(
+            "crafting", "crafting_table", "smelting", "furnace", "blasting", "blast_furnace", "smoking", "smoker",
+            "campfire", "campfire", "stonecutting", "stonecutter", "smithing", "smithing_table",
+            "brewing", "brewing_stand", "tag", "name_tag");
+    private static final EntryKey TREE_ICON = EntryKey.item("minecraft:oak_sapling", 1);
+    private static final int TAB_SIZE = 24;
+    private static final int TAB_STEP = TAB_SIZE + 2;
+    private static final int HEADER_HEIGHT = 38;
+    private static final int PANEL_PADDING = 6;
+    private static final int BUTTON_SIZE = 14;
+    private static final int ACTION_HEIGHT = BUTTON_SIZE + 2;
+    private static final int ROW_GAP = 5;
 
     private final UrvClientRuntime runtime;
     private final ViewerState state;
@@ -53,19 +68,26 @@ final class RecipeOverlayView {
     private final Runnable back;
     private final Runnable forward;
     private final Map<String, List<RecipeRecord>> categories = new LinkedHashMap<>();
+    private final Map<String, List<EntryKey>> catalysts = new LinkedHashMap<>();
+    private List<String> categoryIds = List.of();
     private RecipeIndex index;
     private String category;
-    private int recipe;
+    private int page;
+    private int catalystPage;
     private boolean tree;
     private long batch;
     private int treeScroll;
     private int visibleTreeRows;
     private CraftingTreePlan plan;
     private List<TreeRow> treeRows = List.of();
-    private DelegateCanvas canvas;
+    private List<RecipeRow> recipeRows = List.of();
+    private List<RecipePage> pages = List.of();
+    private String measuredCategory;
+    private int measuredHeight;
+    private int recipeWidth;
+    private int recipeHeight;
+    private List<VisibleCanvas> canvases = List.of();
     private final Map<Integer, DelegateCanvas> pressedCanvases = new HashMap<>();
-    private DelegateCanvas.Layout lastLayout;
-    private Rect lastCanvasBounds;
 
     RecipeOverlayView(UrvClientRuntime runtime, RecipeVisit visit, boolean tree,
                       Runnable close, Runnable back, Runnable forward) {
@@ -87,60 +109,125 @@ final class RecipeOverlayView {
         syncRecipes();
         int width = screen.width;
         int height = screen.height;
-        RecipeRecord selected = tree || category == null ? null : categories.get(category).get(recipe);
-        DelegateCanvas.Layout layout = selected != null && selected.getLayout() instanceof DelegateCanvas.Layout delegate
-                ? delegate : null;
-        DeclarativeWidgetTree nativeLayout = selected != null && selected.getLayout() instanceof DeclarativeWidgetTree widgets
-                ? widgets : null;
-        int layoutWidth = layout != null ? layout.width() : nativeLayout != null ? nativeLayout.getWidth() : 0;
-        int layoutHeight = layout != null ? layout.height() : nativeLayout != null ? nativeLayout.getHeight() : 0;
         ui.fill(new Rect(0, 0, width, height), BACKDROP);
-        int panelWidth = Math.min(width - 12, Math.max(264, layoutWidth + 22));
-        Map<String, String> titles = new LinkedHashMap<>();
-        int minTabWidth = 62;
-        for (String id : categories.keySet()) {
-            String title = categoryTitle(id);
-            titles.put(id, title);
-            minTabWidth = Math.max(minTabWidth, ui.minecraft.font.width(title) + 6);
+        int availableHeight = height - TAB_SIZE - 2 * PANEL_PADDING;
+        int bodyHeight = availableHeight - HEADER_HEIGHT - PANEL_PADDING;
+        if (width < 48 + 2 * TAB_STEP || bodyHeight < ACTION_HEIGHT + 1) {
+            canvases = List.of();
+            return;
         }
-        int columns = Math.max(1, (panelWidth - 14) / minTabWidth);
-        int tabsHeight = (categories.size() / columns + 1) * 18;
-        int panelHeight = Math.min(height - 12,
-                Math.max(204, layoutHeight + tabsHeight + 84));
-        Rect box = new Rect((width - panelWidth) / 2, (height - panelHeight) / 2, panelWidth, panelHeight);
+        List<EntryKey> activeCatalysts = tree || category == null ? List.of() : catalysts.get(category);
+        if (!tree) measureRecipes(bodyHeight);
+        int panelWidth = Math.min(width - 48, tree ? 220 : Math.max(176, recipeWidth + 24));
+        int panelHeight = tree ? Math.min(availableHeight, 204)
+                : Math.min(availableHeight, Math.max(HEADER_HEIGHT + PANEL_PADDING + Math.max(42, recipeHeight),
+                HEADER_HEIGHT + PANEL_PADDING + SLOT * activeCatalysts.size() + 8));
+        Rect box = new Rect((width - panelWidth) / 2, (height - panelHeight + TAB_SIZE) / 2,
+                panelWidth, panelHeight);
         ui.panel(box);
-        ui.slot(box.x() + 7, box.y() + 8, target());
-        ui.text((visit.isUses() ? "Uses: " : "Recipes: ") + ui.name(target()),
-                box.x() + 31, box.y() + 13, box.width() - 100, TEXT);
-        ui.button(new Rect(box.x() + box.width() - 66, box.y() + 9, 16, 16), "<", false, back);
-        ui.button(new Rect(box.x() + box.width() - 47, box.y() + 9, 16, 16), ">", false, forward);
-        ui.button(new Rect(box.x() + box.width() - 24, box.y() + 9, 16, 16), "×", false, close);
+        renderTabs(ui, box);
+        int right = box.x() + box.width() + 2;
+        action(ui, right, box.y() + 6, "×", false, true, "Close (Esc)", close);
+        action(ui, right, box.y() + 22, "<", false, true, "Back (Backspace)", back);
+        action(ui, right, box.y() + 38, ">", false, true, "Forward", forward);
 
-        int x = box.x() + 7;
-        int y = box.y() + 31;
-        int contentWidth = box.width() - 14;
-        int tabWidth = contentWidth / columns;
-        int tab = 0;
-        for (var entry : titles.entrySet()) {
-            String id = entry.getKey();
-            Rect tabBox = new Rect(x + tab % columns * tabWidth, y + tab / columns * 18, tabWidth - 2, 16);
-            ui.tab(tabBox, entry.getValue(), !tree && id.equals(category), () -> {
-                category = id;
-                recipe = 0;
-                tree = false;
-            });
-            tab++;
+        int x = box.x() + PANEL_PADDING;
+        int y = box.y() + PANEL_PADDING;
+        int contentWidth = box.width() - 2 * PANEL_PADDING;
+        int bottom = box.y() + box.height() - PANEL_PADDING;
+        boolean categoryNavigation = categoryIds.size() > 1 || tree && !categoryIds.isEmpty();
+        navigationRow(ui, x, y, contentWidth, tree ? "Crafting Tree" : category == null
+                        ? visit.isUses() ? "Uses" : "Recipes" : categoryTitle(category),
+                categoryNavigation, () -> moveCategory(-1), () -> moveCategory(1));
+        if (tree) {
+            canvases = List.of();
+            renderTree(ui, x, y + 18, contentWidth, bottom);
+            return;
         }
-        Rect treeTab = new Rect(x + tab % columns * tabWidth, y + tab / columns * 18, tabWidth - 2, 16);
-        ui.tab(treeTab, "Tree", tree, () -> {
+        if (pages.isEmpty()) {
+            canvases = List.of();
+            ui.center(visit.isUses() ? "No known uses" : "No known recipes",
+                    new Rect(x, y + 18, contentWidth, bottom - y - 18), MUTED);
+            return;
+        }
+        navigationRow(ui, x, y + 16, contentWidth, (page + 1) + " / " + pages.size(),
+                pages.size() > 1, () -> movePage(-1), () -> movePage(1));
+        if (!activeCatalysts.isEmpty()) renderCatalysts(ui, box, activeCatalysts);
+        renderPage(ui, screen, x, box.y() + HEADER_HEIGHT, contentWidth, !activeCatalysts.isEmpty());
+    }
+
+    private void renderTabs(OverlayGraphics ui, Rect box) {
+        int visible = Math.min(categoryIds.size(), Math.max(0, (box.width() - 8 - TAB_SIZE) / TAB_STEP));
+        int first = visible == 0 ? 0
+                : Math.min(Math.max(0, categoryIds.indexOf(category)) / visible * visible, categoryIds.size() - visible);
+        int x = box.x() + 4;
+        int y = box.y() - TAB_SIZE;
+        for (int i = first; i < first + visible; i++) {
+            String id = categoryIds.get(i);
+            ui.recipeTab(new Rect(x, y, TAB_SIZE, TAB_SIZE), categoryIcon(id), categoryTitle(id),
+                    !tree && id.equals(category), () -> selectCategory(id));
+            x += TAB_STEP;
+        }
+        ui.recipeTab(new Rect(x, y, TAB_SIZE, TAB_SIZE), TREE_ICON, "Crafting Tree", tree, () -> {
             tree = true;
             rebuildTree();
         });
-        int bodyY = y + (tab / columns + 1) * 18 + 4;
-        int bottom = box.y() + box.height() - 7;
-        if (layout == null) canvas = null;
-        if (tree) renderTree(ui, x, bodyY, contentWidth, bottom);
-        else renderRecipe(ui, screen, x, bodyY, contentWidth, bottom);
+    }
+
+    private EntryKey categoryIcon(String id) {
+        for (EntryKey key : catalysts.get(id)) {
+            if (key.getType() == EntryKey.Type.ITEM) return key;
+        }
+        return vanillaCategoryIcon(id);
+    }
+
+    static EntryKey vanillaCategoryIcon(String id) {
+        int separator = Math.max(id.lastIndexOf('/'), id.lastIndexOf(':'));
+        String vanilla = CATEGORY_ICONS.get(id.substring(separator + 1));
+        return vanilla == null ? null : EntryKey.item("minecraft:" + vanilla, 1);
+    }
+
+    private void renderCatalysts(OverlayGraphics ui, Rect box, List<EntryKey> entries) {
+        int y = box.y() + HEADER_HEIGHT;
+        int height = box.height() - HEADER_HEIGHT - PANEL_PADDING;
+        boolean paged = entries.size() > (height - 8) / SLOT;
+        int count = Math.max(1, (height - (paged ? 22 : 8)) / SLOT);
+        int total = (entries.size() - 1) / count + 1;
+        catalystPage = Math.min(catalystPage, total - 1);
+        int start = catalystPage * count;
+        int end = Math.min(start + count, entries.size());
+        int x = box.x() - 22;
+        ui.recipeSidebar(new Rect(x, y, 28, (end - start) * SLOT + (paged ? 22 : 8)));
+        for (int i = start; i < end; i++) ui.slot(x + 3, y + 4 + (i - start) * SLOT, entries.get(i));
+        if (paged) {
+            int footer = y + 5 + (end - start) * SLOT;
+            ui.button(new Rect(x + 2, footer, 10, 13), "<", false,
+                    () -> catalystPage = wrappedPage(catalystPage, -1, total));
+            ui.button(new Rect(x + 13, footer, 10, 13), ">", false,
+                    () -> catalystPage = wrappedPage(catalystPage, 1, total));
+        }
+    }
+
+    private static void navigationRow(OverlayGraphics ui, int x, int y, int width, String title, boolean enabled,
+                                      Runnable previous, Runnable next) {
+        ui.button(new Rect(x, y, BUTTON_SIZE, BUTTON_SIZE), "<", false, enabled, previous);
+        ui.center(title, new Rect(x + 16, y, width - 32, BUTTON_SIZE), TEXT);
+        ui.button(new Rect(x + width - BUTTON_SIZE, y, BUTTON_SIZE, BUTTON_SIZE), ">", false, enabled, next);
+    }
+
+    private void selectCategory(String id) {
+        if (!tree && id.equals(category)) return;
+        category = id;
+        page = 0;
+        catalystPage = 0;
+        tree = false;
+    }
+
+    private void moveCategory(int change) {
+        if (!categoryIds.isEmpty()) {
+            int index = categoryIds.indexOf(category);
+            selectCategory(categoryIds.get(tree ? Math.max(0, index) : Math.floorMod(index + change, categoryIds.size())));
+        }
     }
 
     private String categoryTitle(String id) {
@@ -157,6 +244,7 @@ final class RecipeOverlayView {
         if (index == current) return;
         index = current;
         categories.clear();
+        catalysts.clear();
         Set<RecipeRecord> related = new LinkedHashSet<>();
         if (visit.isUses()) {
             related.addAll(index.getUsesForInput(target()));
@@ -168,54 +256,104 @@ final class RecipeOverlayView {
             String categoryId = CategoryNormalizer.normalize(record.getCategoryId());
             categories.computeIfAbsent(categoryId, ignored -> new ArrayList<>()).add(record);
         }
-        category = categories.isEmpty() ? null : categories.keySet().iterator().next();
-        recipe = 0;
+        categories.forEach((id, records) -> {
+            Set<EntryKey> entries = new LinkedHashSet<>();
+            for (RecipeRecord record : records) {
+                for (EntryKey key : record.getCatalysts()) entries.add(key.identityKey());
+            }
+            catalysts.put(id, List.copyOf(entries));
+        });
+        categoryIds = List.copyOf(categories.keySet());
+        category = categoryIds.isEmpty() ? null : categoryIds.get(0);
+        measuredHeight = -1;
+        page = 0;
+        catalystPage = 0;
         if (tree) rebuildTree();
     }
 
-    private void renderRecipe(OverlayGraphics ui, AbstractContainerScreen<?> screen, int x, int y, int width, int bottom) {
-        if (category == null) {
-            ui.center(visit.isUses() ? "No known uses" : "No known recipes",
-                    new Rect(x, y, width, Math.max(0, bottom - y)), MUTED);
-            return;
-        }
-        List<RecipeRecord> records = categories.get(category);
-        RecipeRecord record = records.get(recipe);
-        var delegate = record.getLayout() instanceof DelegateCanvas.Layout layout ? layout : null;
-        var declarative = record.getLayout() instanceof DeclarativeWidgetTree treeLayout ? treeLayout
-                : delegate == null ? null : delegate.declarative();
-        if (declarative != null) {
-            canvas = null;
-            renderDeclarative(ui, x, y, width, bottom, declarative, record.getOutputs());
-        } else if (delegate != null) {
-            var bounds = new Rect(x, y, width, Math.max(0, bottom - y - 34));
-            if (canvas == null || delegate != lastLayout || !bounds.equals(lastCanvasBounds)) {
-                canvas = new DelegateCanvas(delegate, new Rect2i(bounds.x(), bounds.y(), bounds.width(), bounds.height()));
-                lastLayout = delegate;
-                lastCanvasBounds = bounds;
+    private void measureRecipes(int height) {
+        if (Objects.equals(category, measuredCategory) && height == measuredHeight) return;
+        measuredCategory = category;
+        measuredHeight = height;
+        recipeRows = category == null ? List.of() : categories.get(category).stream().map(RecipeRow::new).toList();
+        recipeWidth = recipeRows.stream().mapToInt(RecipeRow::width).max().orElse(0);
+        var heights = recipeRows.stream().map(row -> Math.max(SLOT, row.height()) + ACTION_HEIGHT).toList();
+        pages = paginate(heights, height);
+        recipeHeight = pages.stream().mapToInt(RecipePage::height).max().orElse(0);
+        page = Math.min(page, Math.max(0, pages.size() - 1));
+    }
+
+    static List<RecipePage> paginate(List<Integer> heights, int availableHeight) {
+        if (availableHeight <= 0) return List.of();
+        List<RecipePage> pages = new ArrayList<>();
+        int start = 0;
+        int height = 0;
+        for (int i = 0; i < heights.size(); i++) {
+            int rowHeight = Math.min(availableHeight, heights.get(i));
+            if (i > start && height + ROW_GAP + rowHeight > availableHeight) {
+                pages.add(new RecipePage(start, i, height));
+                start = i;
+                height = 0;
             }
-            canvas.render(ui.graphics, ui.mouseX, ui.mouseY);
+            height += rowHeight + (i == start ? 0 : ROW_GAP);
         }
+        if (start < heights.size()) pages.add(new RecipePage(start, heights.size(), height));
+        return pages;
+    }
+
+    private void renderPage(OverlayGraphics ui, AbstractContainerScreen<?> screen, int x, int y, int width,
+                            boolean separateCatalysts) {
+        RecipePage current = pages.get(page);
+        List<VisibleCanvas> visible = new ArrayList<>();
+        for (int i = current.start(); i < current.end(); i++) {
+            if (i > current.start()) {
+                ui.recessed(new Rect(x, y + 1, width, 2));
+                y += ROW_GAP;
+            }
+            RecipeRow row = recipeRows.get(i);
+            int contentHeight = Math.min(measuredHeight - ACTION_HEIGHT, Math.max(SLOT, row.height()));
+            var bounds = new Rect(x, y, width, contentHeight);
+            if (row.declarative() != null) {
+                renderDeclarative(ui, bounds, row.declarative(), row.record().getOutputs(), separateCatalysts);
+            } else if (row.delegate() != null) {
+                var canvas = visibleCanvas(row.delegate(), bounds);
+                visible.add(canvas);
+                canvas.canvas().render(ui.graphics, ui.mouseX, ui.mouseY);
+            }
+            renderActions(ui, screen, row.record(), row.delegate(), x + width, y + contentHeight + 1);
+            y += contentHeight + ACTION_HEIGHT;
+        }
+        canvases = visible;
+    }
+
+    private VisibleCanvas visibleCanvas(DelegateCanvas.Layout layout, Rect bounds) {
+        for (VisibleCanvas previous : canvases) {
+            if (previous.layout() == layout && previous.bounds().equals(bounds)) return previous;
+        }
+        return new VisibleCanvas(layout, bounds,
+                new DelegateCanvas(layout, new Rect2i(bounds.x(), bounds.y(), bounds.width(), bounds.height())));
+    }
+
+    private void renderActions(OverlayGraphics ui, AbstractContainerScreen<?> screen, RecipeRecord record,
+                               DelegateCanvas.Layout delegate, int right, int y) {
+        int transferX = right - BUTTON_SIZE;
         boolean max = Screen.hasShiftDown();
         var status = RecipeTransferExecutor.preview(screen.getMenu(), ui.minecraft.player, record, max);
         if (status != RecipeTransferExecutor.Status.UNSUPPORTED) {
             boolean connected = PlatformNetwork.canSendTransfer();
             boolean ready = connected && status == RecipeTransferExecutor.Status.READY;
-            Rect transferBox = new Rect(x, bottom - 32, 15, 15);
-            ui.button(transferBox, "+", false, ready, () -> {
+            String tooltip = !connected ? "Recipe transfers are unavailable on this server"
+                    : ready ? "Fill recipe slots (Shift: maximum)" : "Missing ingredients or no room to clear the inputs";
+            action(ui, transferX, y, "+", false, ready, tooltip, () -> {
                 boolean shift = Screen.hasShiftDown();
                 if (RecipeTransferExecutor.preview(screen.getMenu(), ui.minecraft.player, record, shift)
                         == RecipeTransferExecutor.Status.READY
                         && PlatformNetwork.sendTransfer(record.getCategoryId(), record.getRecipeId(), shift)) close.run();
             });
-            if (transferBox.contains(ui.mouseX, ui.mouseY)) {
-                ui.tooltip(List.of(Component.literal(!connected ? "Recipe transfers are unavailable on this server"
-                        : ready ? "Fill recipe slots (Shift: maximum)" : "Missing ingredients or no room to clear the inputs")));
-            }
         } else if (delegate != null) {
             var transfer = delegate.transfer(screen, max);
             if (transfer != null) {
-                Rect transferBox = new Rect(x, bottom - 32, 15, 15);
+                Rect transferBox = new Rect(transferX, y, BUTTON_SIZE, BUTTON_SIZE);
                 ui.button(transferBox, "+", false, transfer.allowed(), () -> {
                     var current = delegate.transfer(screen, Screen.hasShiftDown());
                     if (current != null && current.allowed() && current.apply().getAsBoolean()) {
@@ -228,53 +366,62 @@ final class RecipeOverlayView {
         String id = record.getRecipeId();
         if (id != null) {
             boolean pinned = state.isComparisonRecipePinned(id);
-            var pin = new Rect(x + 20, bottom - 32, 40, 15);
-            ui.button(pin, pinned ? "Unpin" : "Pin", pinned, () -> state.toggleComparisonRecipe(id));
-            if (pin.contains(ui.mouseX, ui.mouseY)) {
-                ui.tooltip(List.of(Component.literal(
-                        pinned ? "Remove from Workspace comparison" : "Pin to Workspace comparison")));
+            action(ui, transferX - BUTTON_SIZE - 2, y, "P", pinned, true,
+                    pinned ? "Remove from Workspace comparison" : "Pin to Workspace comparison",
+                    () -> state.toggleComparisonRecipe(id));
+            if (!visit.isUses()) {
+                boolean isDefault = id.equals(state.getDefaultRecipe(target()));
+                action(ui, transferX - 2 * (BUTTON_SIZE + 2), y, "D", isDefault, true,
+                        isDefault ? "Clear default recipe" : "Set as default recipe",
+                        () -> state.setDefaultRecipe(target(), isDefault ? null : id));
             }
         }
-        if (id != null && !visit.isUses()) {
-            boolean isDefault = id.equals(state.getDefaultRecipe(target()));
-            ui.button(new Rect(x + width - 86, bottom - 32, 86, 15), isDefault ? "Clear default" : "Set default",
-                    isDefault, () -> state.setDefaultRecipe(target(), isDefault ? null : id));
-        }
-        ui.button(new Rect(x, bottom - 14, 20, 14), "<", false, () -> moveRecipe(-1));
-        ui.center((recipe + 1) + " / " + records.size(), new Rect(x + 22, bottom - 14, width - 44, 14), MUTED);
-        ui.button(new Rect(x + width - 20, bottom - 14, 20, 14), ">", false, () -> moveRecipe(1));
     }
 
-    private void renderDeclarative(OverlayGraphics ui, int x, int y, int width, int bottom,
-                                   DeclarativeWidgetTree layout, List<EntryKey> outputs) {
-        int left = x + (width - layout.getWidth()) / 2;
-        int top = y + Math.max(0, (bottom - y - 34 - layout.getHeight()) / 2);
+    private static void action(OverlayGraphics ui, int x, int y, String label, boolean active, boolean enabled,
+                               String tooltip, Runnable onClick) {
+        var button = new Rect(x, y, BUTTON_SIZE, BUTTON_SIZE);
+        ui.button(button, label, active, enabled, onClick);
+        if (button.contains(ui.mouseX, ui.mouseY)) ui.tooltip(List.of(Component.literal(tooltip)));
+    }
+
+    private void renderDeclarative(OverlayGraphics ui, Rect bounds, DeclarativeWidgetTree layout,
+                                   List<EntryKey> outputs, boolean separateCatalysts) {
+        int left = bounds.x() + Math.max(0, (bounds.width() - layout.getWidth()) / 2);
+        int top = bounds.y() + Math.max(0, (bounds.height() - layout.getHeight()) / 2);
         long ticks = System.currentTimeMillis() / 50;
         for (Widget widget : layout.getWidgets()) {
             int wx = left + widget.getX();
             int wy = top + widget.getY();
+            if (!bounds.contains(wx, wy)) continue;
             if (widget instanceof SlotWidget slot) {
+                if ((separateCatalysts && slot.getRole() == SlotWidget.Role.CATALYST)
+                        || !bounds.contains(wx + SLOT - 1, wy + SLOT - 1)) continue;
                 List<EntryKey> alternatives = slot.getAlternatives();
                 EntryKey key = alternatives.isEmpty() ? null : alternatives.get((int) (ticks / 30 % alternatives.size()));
                 String chance = slot.getRole() == SlotWidget.Role.OUTPUT ? OutputChance.label(key, outputs) : null;
                 ui.slot(wx, wy, key, chance);
             } else if (widget instanceof ArrowWidget arrow) {
-                drawArrow(ui, wx, wy, arrow.getDurationTicks(), ticks);
-            } else if (widget instanceof LabelWidget label) {
-                ui.text(label.getText(), wx, wy, Math.min(left + layout.getWidth(), x + width) - wx, TEXT);
+                if (bounds.contains(wx + 21, wy + 14)) drawArrow(ui, wx, wy, arrow.getDurationTicks(), ticks);
+            } else if (widget instanceof LabelWidget label && bounds.contains(wx, wy + ui.minecraft.font.lineHeight - 1)) {
+                ui.text(label.getText(), wx, wy,
+                        Math.min(left + layout.getWidth(), bounds.x() + bounds.width()) - wx, TEXT);
             }
         }
     }
 
     EntryKey hovered(double x, double y) {
+        DelegateCanvas canvas = canvasAt(x, y);
         return canvas == null ? null : canvas.hovered(x, y);
     }
 
     boolean delegateInput(double x, double y, InputConstants.Key key, int modifiers) {
+        DelegateCanvas canvas = canvasAt(x, y);
         return canvas != null && canvas.input(x, y, key, modifiers);
     }
 
     void delegateMousePressed(double x, double y, int button, int modifiers) {
+        DelegateCanvas canvas = canvasAt(x, y);
         if (canvas != null && canvas.mousePressed(x, y, button, modifiers)) pressedCanvases.put(button, canvas);
     }
 
@@ -293,22 +440,39 @@ final class RecipeOverlayView {
     }
 
     boolean delegateScroll(double x, double y, double delta) {
+        DelegateCanvas canvas = canvasAt(x, y);
         return canvas != null && canvas.scroll(x, y, delta);
     }
 
+    private DelegateCanvas canvasAt(double x, double y) {
+        for (VisibleCanvas visible : canvases) {
+            if (visible.bounds().contains(x, y)) return visible.canvas();
+        }
+        return null;
+    }
+
     private static void drawArrow(OverlayGraphics ui, int x, int y, int duration, long ticks) {
-        ui.fill(new Rect(x, y + 7, 20, 3), RECESS);
-        int progress = duration > 0 ? (int) (20 * (ticks % duration) / duration) : 20;
-        if (progress > 0) ui.fill(new Rect(x, y + 7, progress, 3), TEXT);
-        for (int row = -5; row <= 5; row++) {
-            ui.fill(new Rect(x + 18, y + 8 + row, 6 - Math.abs(row), 1), TEXT);
+        int progress = duration > 0 ? (int) (22 * (ticks % duration) / duration) : 22;
+        for (int row = 0; row < 15; row++) {
+            int distance = Math.abs(row - 7);
+            int left = distance > 3 ? 14 : 0;
+            int right = 22 - distance;
+            ui.fill(new Rect(x + left, y + row, right - left, 1), TEXT);
+            int inside = distance >= 3 ? 15 : 1;
+            int end = right - 1;
+            if (inside >= end) continue;
+            ui.fill(new Rect(x + inside, y + row, end - inside, 1), RECESS);
+            int filled = Math.min(end, progress) - inside;
+            if (filled > 0) ui.fill(new Rect(x + inside, y + row, filled, 1), 0xFFF2F2F2);
         }
     }
 
-    private void moveRecipe(int change) {
-        if (category == null) return;
-        int count = categories.get(category).size();
-        recipe = Math.max(0, Math.min(count - 1, recipe + change));
+    static int wrappedPage(int page, int change, int count) {
+        return count > 0 ? Math.floorMod(page + change, count) : 0;
+    }
+
+    private void movePage(int change) {
+        page = wrappedPage(page, change, pages.size());
     }
 
     private void renderTree(OverlayGraphics ui, int x, int y, int width, int bottom) {
@@ -394,11 +558,27 @@ final class RecipeOverlayView {
         if (delta != 0) {
             int direction = delta > 0 ? -1 : 1;
             if (tree) treeScroll = Math.max(0, Math.min(treeRows.size() - visibleTreeRows, treeScroll + direction));
-            else moveRecipe(direction);
+            else movePage(direction);
         }
         return true;
     }
 
+    private record RecipeRow(RecipeRecord record, DelegateCanvas.Layout delegate, DeclarativeWidgetTree declarative) {
+        private RecipeRow(RecipeRecord record) {
+            this(record, record.getLayout() instanceof DelegateCanvas.Layout layout ? layout : null);
+        }
+
+        private RecipeRow(RecipeRecord record, DelegateCanvas.Layout delegate) {
+            this(record, delegate, record.getLayout() instanceof DeclarativeWidgetTree widgets ? widgets
+                    : delegate == null ? null : delegate.declarative());
+        }
+
+        int width() { return declarative != null ? declarative.getWidth() : delegate != null ? delegate.width() : 0; }
+        int height() { return declarative != null ? declarative.getHeight() : delegate != null ? delegate.height() : 0; }
+    }
+
+    record RecipePage(int start, int end, int height) { }
+    private record VisibleCanvas(DelegateCanvas.Layout layout, Rect bounds, DelegateCanvas canvas) { }
     private record NodeDepth(CraftingTreeNode node, int depth) { }
     private record TreeRow(EntryKey key, long amount, int depth, String label, int color) { }
 }

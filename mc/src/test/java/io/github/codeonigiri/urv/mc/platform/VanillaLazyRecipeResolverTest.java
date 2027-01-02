@@ -95,6 +95,10 @@ class VanillaLazyRecipeResolverTest {
     void resolvesRocketFlightFromItsMetadata() {
         var variants = index.getRecipesForOutput(item("firework_rocket"));
         assertEquals(3, variants.size());
+        var shortFlight = result(variants.get(0));
+        var shortRecipes = index.getRecipesForOutput(shortFlight);
+        assertEquals(1, shortRecipes.size());
+        assertEquals(1, countInputs(shortRecipes.get(0), item("gunpowder")));
         var longFlight = variants.get(2);
         assertEquals(3, countInputs(longFlight, item("gunpowder")));
         var output = result(longFlight);

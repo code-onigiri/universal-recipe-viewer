@@ -11,6 +11,7 @@ import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 import java.util.List;
 
@@ -31,7 +32,7 @@ public final class PlatformStackHandle {
 
     public boolean hasMetadata() {
         //? if >=1.21 {
-        return !stack.getComponentsPatch().isEmpty();
+        return stack.is(Items.FIREWORK_ROCKET) || !stack.getComponentsPatch().isEmpty();
         //?} else {
         /*return stack.hasTag();
         *///?}

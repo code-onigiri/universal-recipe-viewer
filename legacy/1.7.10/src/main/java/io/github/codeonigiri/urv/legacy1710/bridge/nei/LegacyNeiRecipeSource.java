@@ -120,20 +120,32 @@ public final class LegacyNeiRecipeSource implements RecipeSourceSpi {
                                String transferKey) {
         List<EntryKey> outputs = output == null ? additionalOutputs : Collections.singletonList(output);
         if (outputs.isEmpty()) return null;
+        boolean smelting = LegacyVanillaRecipeCollector.SMELTING.equals(category);
         List<SlotWidget> slots = new ArrayList<>(ingredients);
-        slots.addAll(additionalInputs);
+        List<EntryKey> catalysts = new ArrayList<>();
+        if (LegacyVanillaRecipeCollector.CRAFTING.equals(category)) {
+            catalysts.add(EntryKey.item("minecraft:crafting_table", 1));
+        } else if (smelting) {
+            catalysts.add(EntryKey.item("minecraft:furnace", 1));
+        }
+        if (smelting) {
+            for (SlotWidget fuel : additionalInputs) {
+                catalysts.addAll(fuel.getAlternatives());
+                slots.add(new SlotWidget(fuel.getX(), fuel.getY(), SlotWidget.Role.CATALYST, fuel.getAlternatives()));
+            }
+        } else {
+            slots.addAll(additionalInputs);
+        }
         List<IngredientNode> inputs = new ArrayList<>();
         for (SlotWidget slot : slots) {
-            if (!slot.getAlternatives().isEmpty()) inputs.add(new SimpleIngredientNode(slot.getAlternatives()));
+            if (slot.getRole() == SlotWidget.Role.INPUT && !slot.getAlternatives().isEmpty()) {
+                inputs.add(new SimpleIngredientNode(slot.getAlternatives()));
+            }
         }
-        int duration = LegacyVanillaRecipeCollector.SMELTING.equals(category) ? 200 : 0;
-        List<EntryKey> catalysts = LegacyVanillaRecipeCollector.CRAFTING.equals(category)
-                ? Collections.singletonList(EntryKey.item("minecraft:crafting_table", 1))
-                : duration != 0 ? Collections.singletonList(EntryKey.item("minecraft:furnace", 1))
-                : Collections.emptyList();
+        int duration = smelting ? 200 : 0;
         return new RecipeRecord(null, category, inputs, outputs, catalysts, RecipeRecord.Source.NEI,
                 LegacyRecipeLayouts.positioned(slots, outputs, duration), transferKey, duration, 0, null,
-                !inputs.isEmpty() && inputs.size() == slots.size());
+                !inputs.isEmpty() && inputs.size() == ingredients.size() + (smelting ? 0 : additionalInputs.size()));
     }
 
     TransferRecipe transferRecipe(String key) {

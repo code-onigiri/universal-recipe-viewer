@@ -24,8 +24,11 @@ final class LegacyNeiRecipeSourceTest {
     @Test
     void collapsesVanillaOverlapButRetainsTheNativeTransfer() {
         String category = LegacyNeiRecipeSource.category("smelting", "Furnace");
+        EntryKey sampleFuel = EntryKey.item("minecraft:coal", 1);
         RecipeRecord nei = LegacyNeiRecipeSource.record(category, INPUTS, INGOT,
-                Collections.emptyList(), Collections.emptyList(), "nei:1");
+                Collections.singletonList(input(12, 42, sampleFuel)), Collections.emptyList(), "nei:1");
+        assertTrue(nei.getCatalysts().contains(sampleFuel));
+        assertTrue(nei.supportsCraftingTree());
         RecipeRecord vanilla = new RecipeRecord(null, "minecraft:smelting",
                 Collections.singletonList(new SimpleIngredientNode(Collections.singletonList(ORE))),
                 Collections.singletonList(INGOT), Collections.emptyList(), RecipeRecord.Source.NATIVE, null, null);

@@ -18,7 +18,15 @@ public final class WorldScopeKey {
 
     public static String multiplayer(String serverAddress) {
         if (serverAddress == null || serverAddress.trim().isEmpty()) return DEFAULT;
-        return scoped("multiplayer_", serverAddress.trim().toLowerCase(Locale.ROOT));
+        String address = serverAddress.trim().toLowerCase(Locale.ROOT);
+        if (address.endsWith(":25565")) {
+            int portSeparator = address.lastIndexOf(':');
+            if (portSeparator > 0 && (address.indexOf(':') == portSeparator
+                    || address.startsWith("[") && address.indexOf(']') == portSeparator - 1)) {
+                address = address.substring(0, portSeparator);
+            }
+        }
+        return scoped("multiplayer_", address);
     }
 
     private static String scoped(String prefix, String id) {

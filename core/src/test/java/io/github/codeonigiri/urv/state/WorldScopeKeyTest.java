@@ -10,6 +10,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WorldScopeKeyTest {
     @Test
+    void normalizesExplicitDefaultPortForHostsAndBracketedIpv6() {
+        assertEquals(WorldScopeKey.multiplayer("example.com"), WorldScopeKey.multiplayer("Example.COM:25565"));
+        assertEquals(WorldScopeKey.multiplayer("[::1]"), WorldScopeKey.multiplayer("[::1]:25565"));
+        assertEquals(WorldScopeKey.multiplayer("[fe80::ab]"), WorldScopeKey.multiplayer("[FE80::AB]:25565"));
+        assertNotEquals(WorldScopeKey.multiplayer("example.com"), WorldScopeKey.multiplayer("example.com:25566"));
+        assertNotEquals(WorldScopeKey.multiplayer("[::1]"), WorldScopeKey.multiplayer("[::1]:25566"));
+        assertNotEquals(WorldScopeKey.multiplayer("::abcd:25565"), WorldScopeKey.multiplayer("::abcd"));
+    }
+
+    @Test
     void namespacesWorldsAndNormalizesServerCaseAndWhitespace() {
         assertEquals("singleplayer_world-123", WorldScopeKey.singleplayer("world-123"));
         assertEquals("multiplayer_play.example.net", WorldScopeKey.multiplayer(" PLAY.example.NET "));

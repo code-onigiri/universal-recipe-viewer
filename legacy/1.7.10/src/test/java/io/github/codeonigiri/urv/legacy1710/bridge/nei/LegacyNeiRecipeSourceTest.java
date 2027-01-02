@@ -12,13 +12,14 @@ import org.junit.jupiter.api.Test;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 final class LegacyNeiRecipeSourceTest {
     private static final EntryKey ORE = EntryKey.item("minecraft:iron_ore", 1);
     private static final EntryKey INGOT = EntryKey.item("minecraft:iron_ingot", 1);
-    private static final List<List<EntryKey>> INPUTS = Collections.singletonList(Collections.singletonList(ORE));
+    private static final List<SlotWidget> INPUTS = Collections.singletonList(input(12, 6, ORE));
 
     @Test
     void collapsesVanillaOverlapButRetainsTheNativeTransfer() {
@@ -61,7 +62,7 @@ final class LegacyNeiRecipeSourceTest {
     void includesFuelInUsageIndexAndLayoutWhenThereIsAPrimaryResult() {
         EntryKey coal = EntryKey.item("minecraft:coal", 1);
         RecipeRecord record = LegacyNeiRecipeSource.record("nei:fuel", INPUTS, INGOT,
-                Collections.singletonList(Collections.singletonList(coal)), Collections.emptyList(), "nei:0");
+                Collections.singletonList(input(12, 42, coal)), Collections.emptyList(), "nei:0");
 
         assertEquals(Collections.singletonList(INGOT), record.getOutputs());
         assertEquals(Collections.singletonList(record),
@@ -69,5 +70,29 @@ final class LegacyNeiRecipeSourceTest {
         assertTrue(((DeclarativeWidgetTree) record.getLayout()).getWidgets().stream()
                 .filter(SlotWidget.class::isInstance).map(SlotWidget.class::cast)
                 .anyMatch(slot -> slot.getRole() == SlotWidget.Role.INPUT && slot.getAlternatives().contains(coal)));
+    }
+
+    @Test
+    void normalizesVerticalIngredientsWithoutFlatteningThem() {
+        EntryKey coal = EntryKey.item("minecraft:coal", 1);
+        EntryKey stick = EntryKey.item("minecraft:stick", 1);
+        RecipeRecord record = LegacyNeiRecipeSource.record("minecraft:crafting",
+                Arrays.asList(input(43, -3, coal), input(43, 15, stick)), EntryKey.item("minecraft:torch", 4),
+                Collections.emptyList(), Collections.emptyList(), "nei:0");
+
+        DeclarativeWidgetTree layout = (DeclarativeWidgetTree) record.getLayout();
+        List<SlotWidget> slots = layout.getWidgets().stream().filter(SlotWidget.class::isInstance)
+                .map(SlotWidget.class::cast).filter(slot -> slot.getRole() == SlotWidget.Role.INPUT)
+                .collect(Collectors.toList());
+        assertEquals(2, slots.size());
+        assertEquals(0, slots.get(0).getX());
+        assertEquals(0, slots.get(0).getY());
+        assertEquals(0, slots.get(1).getX());
+        assertEquals(18, slots.get(1).getY());
+        assertTrue(layout.getHeight() >= slots.get(1).getY() + 18);
+    }
+
+    private static SlotWidget input(int x, int y, EntryKey entry) {
+        return new SlotWidget(x, y, SlotWidget.Role.INPUT, Collections.singletonList(entry));
     }
 }

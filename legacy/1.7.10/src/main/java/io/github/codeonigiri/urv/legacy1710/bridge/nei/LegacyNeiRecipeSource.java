@@ -4,6 +4,7 @@ import codechicken.nei.PositionedStack;
 import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.ICraftingHandler;
 import codechicken.nei.recipe.TemplateRecipeHandler;
+import io.github.codeonigiri.urv.ir.DeclarativeWidgetTree.SlotWidget;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.IngredientNode;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
@@ -76,19 +77,21 @@ public final class LegacyNeiRecipeSource implements RecipeSourceSpi {
         if (ingredients == null) return;
         List<PositionedStack> others = handler.getOtherStacks(index);
         List<EntryKey> additionalOutputs = new ArrayList<>();
-        List<List<EntryKey>> additionalInputs = new ArrayList<>();
+        List<SlotWidget> additionalInputs = new ArrayList<>();
         if (others != null) {
             for (PositionedStack slot : others) {
                 if (result == null) {
                     EntryKey key = slot == null ? null : LegacyEntryKeys.fromItem(slot.item);
                     if (key != null) additionalOutputs.add(key);
-                } else {
-                    additionalInputs.add(inputKeys(slot));
+                } else if (slot != null) {
+                    additionalInputs.add(inputSlot(slot));
                 }
             }
         }
-        List<List<EntryKey>> slots = new ArrayList<>();
-        for (PositionedStack slot : ingredients) slots.add(inputKeys(slot));
+        List<SlotWidget> slots = new ArrayList<>();
+        for (PositionedStack slot : ingredients) {
+            if (slot != null) slots.add(inputSlot(slot));
+        }
         String key = "nei:" + transfers.size();
         RecipeRecord record = record(category, slots, output, additionalInputs, additionalOutputs, key);
         if (record != null) {
@@ -97,12 +100,12 @@ public final class LegacyNeiRecipeSource implements RecipeSourceSpi {
         }
     }
 
-    private static List<EntryKey> inputKeys(PositionedStack slot) {
+    private static SlotWidget inputSlot(PositionedStack slot) {
         Set<EntryKey> variants = new LinkedHashSet<>();
-        if (slot != null && slot.items != null) {
+        if (slot.items != null) {
             for (ItemStack stack : slot.items) variants.addAll(LegacyVanillaRecipeCollector.inputKeys(stack));
         }
-        return new ArrayList<>(variants);
+        return new SlotWidget(slot.relx, slot.rely, SlotWidget.Role.INPUT, new ArrayList<>(variants));
     }
 
     static String category(String overlay, String handlerName) {
@@ -112,26 +115,24 @@ public final class LegacyNeiRecipeSource implements RecipeSourceSpi {
         return "nei:" + name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._/-]+", "_");
     }
 
-    static RecipeRecord record(String category, List<List<EntryKey>> ingredients, EntryKey output,
-                               List<List<EntryKey>> additionalInputs, List<EntryKey> additionalOutputs,
+    static RecipeRecord record(String category, List<SlotWidget> ingredients, EntryKey output,
+                               List<SlotWidget> additionalInputs, List<EntryKey> additionalOutputs,
                                String transferKey) {
         List<EntryKey> outputs = output == null ? additionalOutputs : Collections.singletonList(output);
         if (outputs.isEmpty()) return null;
-        List<List<EntryKey>> slots = new ArrayList<>(ingredients);
+        List<SlotWidget> slots = new ArrayList<>(ingredients);
         slots.addAll(additionalInputs);
         List<IngredientNode> inputs = new ArrayList<>();
-        for (List<EntryKey> slot : slots) {
-            if (!slot.isEmpty()) inputs.add(new SimpleIngredientNode(slot));
+        for (SlotWidget slot : slots) {
+            if (!slot.getAlternatives().isEmpty()) inputs.add(new SimpleIngredientNode(slot.getAlternatives()));
         }
-        int cols = Math.max(1, Math.min(3, slots.size()));
-        int rows = Math.max(1, (slots.size() + cols - 1) / cols);
         int duration = LegacyVanillaRecipeCollector.SMELTING.equals(category) ? 200 : 0;
         List<EntryKey> catalysts = LegacyVanillaRecipeCollector.CRAFTING.equals(category)
                 ? Collections.singletonList(EntryKey.item("minecraft:crafting_table", 1))
                 : duration != 0 ? Collections.singletonList(EntryKey.item("minecraft:furnace", 1))
                 : Collections.emptyList();
         return new RecipeRecord(null, category, inputs, outputs, catalysts, RecipeRecord.Source.NEI,
-                LegacyRecipeLayouts.grid(slots, cols, rows, outputs, duration), transferKey, duration, 0, null,
+                LegacyRecipeLayouts.positioned(slots, outputs, duration), transferKey, duration, 0, null,
                 !inputs.isEmpty() && inputs.size() == slots.size());
     }
 

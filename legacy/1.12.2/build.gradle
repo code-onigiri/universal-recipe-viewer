@@ -1,0 +1,82 @@
+plugins {
+    id 'com.gtnewhorizons.retrofuturagradle' version '1.4.6'
+}
+
+allprojects {
+    group = 'io.github.codeonigiri'
+    version = '0.1.0-SNAPSHOT'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(8)
+    }
+}
+
+minecraft {
+    mcVersion = '1.12.2'
+    groupsToExcludeFromAutoReobfMapping.add(project.group.toString())
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        url = 'https://maven.blamejared.com/'
+        content {
+            includeGroup('mezz.jei')
+        }
+    }
+}
+
+configurations {
+    bundled {
+        canBeConsumed = false
+        transitive = false
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
+        }
+    }
+    implementation.extendsFrom(bundled)
+    testRuntimeClasspath.extendsFrom(lwjgl2Classpath)
+}
+
+dependencies {
+    bundled project(':core')
+    bundled project(':api')
+
+    compileOnly 'mezz.jei:jei_1.12.2:4.16.1.1013:api'
+
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'mezz.jei:jei_1.12.2:4.16.1.1013:api'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('processResources') {
+    inputs.property('modVersion', version)
+    filesMatching('mcmod.info') {
+        expand(modVersion: version)
+    }
+}
+
+tasks.named('jar') {
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+    dependsOn configurations.bundled
+    from(configurations.bundled.elements.map { jars ->
+        jars.collect { zipTree(it.asFile).matching { exclude 'META-INF/MANIFEST.MF' } }
+    })
+}
+
+tasks.named('reobfJar') {
+    destinationDirectory = layout.buildDirectory.dir('libs')
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    workingDir = temporaryDir
+}
+
+tasks.named('check') {
+    dependsOn ':core:check', ':api:check'
+}

@@ -4,8 +4,10 @@ import codechicken.nei.NEIClientConfig;
 import codechicken.nei.api.IOverlayHandler;
 import codechicken.nei.guihook.GuiContainerManager;
 import codechicken.nei.recipe.GuiCraftingRecipe;
+import codechicken.nei.recipe.GuiOverlayButton.ItemOverlayState;
 import codechicken.nei.recipe.GuiRecipe;
 import codechicken.nei.recipe.GuiUsageRecipe;
+import codechicken.nei.recipe.IRecipeHandler;
 import cpw.mods.fml.relauncher.ReflectionHelper;
 import io.github.codeonigiri.urv.ir.EntryKey;
 import io.github.codeonigiri.urv.ir.RecipeRecord;
@@ -90,11 +92,22 @@ final class LegacyNeiScreenBridge implements LegacyNeiBridgeState.NativeBridge {
         try {
             if (!target.handler.hasOverlay(screen, screen.inventorySlots, target.index)) return false;
             IOverlayHandler handler = target.handler.getOverlayHandler(screen, target.index);
-            if (handler == null) return false;
-            if (execute) handler.overlayRecipe(screen, target.handler, target.index, maxTransfer);
-            return true;
+            return transfer(handler, screen, target.handler, target.index, maxTransfer, execute);
         } catch (RuntimeException | LinkageError error) {
             LOGGER.debug("Could not transfer NEI recipe", error);
+            return false;
+        }
+    }
+
+    static boolean transfer(IOverlayHandler handler, GuiContainer screen, IRecipeHandler recipe, int index,
+                            boolean maxTransfer, boolean execute) {
+        try {
+            if (handler == null || !handler.canFillCraftingGrid(screen, recipe, index)
+                    || !handler.presenceOverlay(screen, recipe, index).stream().allMatch(ItemOverlayState::isPresent)) {
+                return false;
+            }
+            return !execute || handler.transferRecipe(screen, recipe, index, maxTransfer ? Integer.MAX_VALUE : 1) > 0;
+        } catch (NoSuchMethodError classicNei) {
             return false;
         }
     }

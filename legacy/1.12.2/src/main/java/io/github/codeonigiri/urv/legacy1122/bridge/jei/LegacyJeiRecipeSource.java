@@ -115,14 +115,13 @@ public final class LegacyJeiRecipeSource implements RecipeSourceSpi {
                 collectSlots(drawable.getFluidStacks(), slots, outputs);
             }
         }
-        if (outputs.isEmpty()) return null;
-
         boolean complete = true;
         List<IngredientNode> inputs = new ArrayList<>();
         for (List<EntryKey> slot : slots) {
             if (!slot.isEmpty()) inputs.add(new SimpleIngredientNode(slot));
             else if (!(wrapper instanceof IShapedCraftingRecipeWrapper)) complete = false;
         }
+        if (outputs.isEmpty() && inputs.isEmpty()) return null;
 
         int columns = Math.max(1, Math.min(3, slots.size()));
         int rows = Math.max(1, (slots.size() + columns - 1) / columns);

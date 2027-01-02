@@ -67,6 +67,32 @@ final class LegacyJeiRecipeSourceTest {
     }
 
     @Test
+    void importsInputOnlyFuelAndSkipsEmptySlots() {
+        IRecipeCategory<?> category = proxy(IRecipeCategory.class, (instance, method, arguments) -> {
+            if (method.getName().equals("getUid")) return VanillaRecipeCategoryUid.FUEL;
+            throw new UnsupportedOperationException(method.getName());
+        });
+        IRecipeWrapper fuel = ingredients -> ingredients.setInput(VanillaTypes.ITEM, new ItemStack(Items.COAL));
+        IRecipeWrapper empty = ingredients -> ingredients.setInput(VanillaTypes.ITEM, ItemStack.EMPTY);
+        IRecipeRegistry registry = proxy(IRecipeRegistry.class, (instance, method, arguments) -> {
+            switch (method.getName()) {
+                case "getRecipeCategories": return Collections.singletonList(category);
+                case "getRecipeCatalysts": return Collections.emptyList();
+                case "getRecipeWrappers": return Arrays.asList(empty, fuel);
+                default: throw new UnsupportedOperationException(method.getName());
+            }
+        });
+        LegacyJeiRecipeSource source = new LegacyJeiRecipeSource(registry, LegacyJeiRecipeSourceTest::ingredients);
+        List<RecipeRecord> records = source.getRecipes();
+        assertEquals(1, records.size());
+        RecipeRecord imported = records.get(0);
+        assertEquals("minecraft:fuel", imported.getCategoryId());
+        assertEquals(Collections.singletonList(EntryKey.item("minecraft:coal", 1)),
+                imported.getInputs().get(0).getAlternatives());
+        assertTrue(imported.getOutputs().isEmpty());
+    }
+
+    @Test
     void deduplicatesLegacySmeltingCategoriesWithNativeRecipes() {
         EntryKey input = EntryKey.item("minecraft:iron_ore", 1);
         EntryKey output = EntryKey.item("minecraft:iron_ingot", 1);
